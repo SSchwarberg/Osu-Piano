@@ -1,6 +1,32 @@
-# Play your first song in osu!piano
+# Play Hot Cross Buns in osu!piano
 
-1. **Install the DLL.** In desktop osu!(lazer), open Settings and choose **Open osu! folder**. Close the game, copy `osu.Game.Rulesets.Piano.dll` into the `rulesets` subfolder, then restart lazer. Select the piano keyboard icon in the mode picker.
-2. **Choose your instrument.** Open **Settings → Gameplay → osu!piano → Key profiles**. A fresh install starts with **Computer keyboard** active. If you already have profiles, select **Computer keyboard → Use profile**. For a MIDI instrument, choose **25-key MIDI → Use profile** and set the instrument to cover C3–C5 (middle C is C4).
-3. **Import Hot Cross Buns.** Drop the starter ZIP anywhere in lazer. For an extracted copy, open the osu!piano settings, choose **Import song folder…**, open the included `Hot-Cross-Buns` folder, and click **Import Hot-Cross-Buns**. If you downloaded only the DLL, save the [starter score](https://raw.githubusercontent.com/SSchwarberg/Osu-Piano/main/examples/first-song/Hot-Cross-Buns/Hot-Cross-Buns.musicxml) into a folder with that name.
-4. **Play the melody.** In song select, search for **Hot Cross Buns** and choose **Beginner 1**. The melody begins **E4 → D4 → C4**. On a QWERTY keyboard, play **E → W → Q** as the notes reach the keys. Hold long notes until their tails reach the keys. To hear the whole song at its normal tempo even if you miss notes, enable **Mods → Difficulty Reduction → No Fail (NF)** before starting. To have the song wait for each note, choose **Stop Motion**.
+This lesson uses three notes. You can play them with one hand on a computer keyboard or a MIDI instrument.
+
+## 1. Install the ruleset
+
+In desktop osu!(lazer), choose **Settings → Open osu! folder**. Close the game, copy `osu.Game.Rulesets.Piano.dll` into the `rulesets` subfolder and restart osu!(lazer). Select the piano keyboard icon in the mode picker.
+
+## 2. Choose your keyboard
+
+- **Computer keyboard** is active on a fresh install. To switch back to it, open **Settings → Gameplay → osu!piano → Keyboard profiles → Computer keyboard → Use profile**.
+- **MIDI keyboard** users should enable **Settings → Input → MIDI**. Set the instrument to cover C3–C5, then choose **25-key MIDI → Use profile** under **Keyboard profiles**. Middle C is C4.
+
+## 3. Import the score
+
+If you have the starter ZIP, drop it into the game window. If you have the DLL alone, save the [starter score](https://raw.githubusercontent.com/SSchwarberg/Osu-Piano/main/examples/first-song/Hot-Cross-Buns/Hot-Cross-Buns.musicxml) as `Hot-Cross-Buns.musicxml` in a folder named `Hot-Cross-Buns`.
+
+For an extracted copy, open **Settings → Gameplay → osu!piano → Import song → Import song folder…**. Open the `Hot-Cross-Buns` folder and choose **Import Hot-Cross-Buns**.
+
+## 4. Play the first phrase
+
+Search for **Hot Cross Buns** in song select and choose **Beginner 1**. Press each key when the note reaches the keyboard.
+
+| Note | QWERTY key | On a piano |
+| --- | :---: | --- |
+| E4 | **E** | Two white keys to the right of middle C |
+| D4 | **W** | One white key to the right of middle C |
+| C4 | **Q** | Middle C |
+
+Hold the last note until its tail reaches the keys. Then repeat the phrase.
+
+If you need time to find the next key, choose **Stop Motion** in **Mods**. To keep the song moving even when you miss a note, choose **Difficulty Reduction → No Fail**.

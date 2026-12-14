@@ -144,7 +144,7 @@ internal partial class PrismaHud : SkinProvidingContainer
             Size = new Vector2(312, 62) * artScale,
             Children = new Drawable[]
             {
-                new Sprite { RelativeSizeAxes = Axes.Both, Texture = hudSkin.GetTexture("staffelglas/keys-card") },
+                new Sprite { RelativeSizeAxes = Axes.Both, Texture = hudSkin.GetTexture("sidebars/keys-card") },
                 new SpriteIcon
                 {
                     Icon = FontAwesome.Solid.Keyboard, Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft,

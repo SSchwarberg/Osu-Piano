@@ -20,7 +20,7 @@
         "Origin": 9,
         "UsesFixedAnchor": true,
         "Settings": {
-          "sprite_name": "staffelglas/links"
+          "sprite_name": "sidebars/left"
         },
         "Children": []
       },
@@ -41,7 +41,7 @@
         "Origin": 33,
         "UsesFixedAnchor": true,
         "Settings": {
-          "sprite_name": "staffelglas/rechts"
+          "sprite_name": "sidebars/right"
         },
         "Children": []
       },
@@ -204,7 +204,7 @@
         "Origin": 9,
         "UsesFixedAnchor": true,
         "Settings": {
-          "sprite_name": "staffelglas/song-duration"
+          "sprite_name": "sidebars/song-duration"
         },
         "Children": []
       },
@@ -248,7 +248,7 @@
         "Origin": 9,
         "UsesFixedAnchor": true,
         "Settings": {
-          "sprite_name": "staffelglas/title-margin"
+          "sprite_name": "sidebars/title-margin"
         },
         "Children": []
       }
