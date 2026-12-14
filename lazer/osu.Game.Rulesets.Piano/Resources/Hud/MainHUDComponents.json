@@ -1,0 +1,257 @@
+{
+  "Version": 1,
+  "DrawableInfo": {
+    "global": [],
+    "piano": [
+      {
+        "Type": "osu.Game.Skinning.SkinnableSprite, osu.Game",
+        "Position": {
+          "x": 0.0,
+          "y": -384.0
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.4222222222222223,
+          "y": 1.4222222222222223
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 9,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "sprite_name": "staffelglas/links"
+        },
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.SkinnableSprite, osu.Game",
+        "Position": {
+          "x": 0.0,
+          "y": -384.0
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.4222222222222223,
+          "y": 1.4222222222222223
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 34,
+        "Origin": 33,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "sprite_name": "staffelglas/rechts"
+        },
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.LegacyScoreCounter, osu.Game",
+        "Position": {
+          "x": -114.4889,
+          "y": 114.4889
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 0.88,
+          "y": 0.88
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 33,
+        "Origin": 18,
+        "UsesFixedAnchor": true,
+        "Settings": {},
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.LegacyAccuracyCounter, osu.Game",
+        "Position": {
+          "x": -114.4889,
+          "y": -166.4
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 0.91,
+          "y": 0.91
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 34,
+        "Origin": 18,
+        "UsesFixedAnchor": true,
+        "Settings": {},
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Screens.Play.HUD.DefaultComboCounter, osu.Game",
+        "Position": {
+          "x": -114.4889,
+          "y": -71.8222
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.08,
+          "y": 1.08
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 34,
+        "Origin": 18,
+        "UsesFixedAnchor": true,
+        "Settings": {},
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Screens.Play.HUD.JudgementCounter.JudgementCounterDisplay, osu.Game",
+        "Position": {
+          "x": -22.7556,
+          "y": 2.8444
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.1165957446808512,
+          "y": 1.1165957446808512
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 34,
+        "Origin": 33,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "mode": 0,
+          "flow_direction": 1,
+          "show_judgement_names": false,
+          "show_max_judgement": true
+        },
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Screens.Play.HUD.ArgonSongProgress, osu.Game",
+        "Position": {
+          "x": 29.86667,
+          "y": -218.31111
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 0.94,
+          "y": 0.94
+        },
+        "Width": 186,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 9,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "show_graph": false,
+          "show_time": true,
+          "use_relative_size": false
+        },
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.LegacyHealthDisplay, osu.Game",
+        "Position": {
+          "x": 8.4,
+          "y": -119.46670799999998
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1,
+          "y": 1
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 9,
+        "UsesFixedAnchor": true,
+        "Settings": {},
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Screens.Play.HUD.BPMCounter, osu.Game",
+        "Position": {
+          "x": 207.6444,
+          "y": -44.0889
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.06,
+          "y": 1.06
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 34,
+        "UsesFixedAnchor": true,
+        "Settings": {},
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.SkinnableSprite, osu.Game",
+        "Position": {
+          "x": 119.46667,
+          "y": -218.31111
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.4222222222222223,
+          "y": 1.4222222222222223
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 9,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "sprite_name": "staffelglas/song-duration"
+        },
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.Components.BeatmapAttributeText, osu.Game",
+        "Position": {
+          "x": 209.77778,
+          "y": -280.17778
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 0.51,
+          "y": 0.51
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 34,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "attribute": 5,
+          "template": "{Title}",
+          "text_weight": 700
+        },
+        "Children": []
+      },
+      {
+        "Type": "osu.Game.Skinning.SkinnableSprite, osu.Game",
+        "Position": {
+          "x": 0,
+          "y": -295.82222
+        },
+        "Rotation": 0.0,
+        "Scale": {
+          "x": 1.4222222222222223,
+          "y": 1.4222222222222223
+        },
+        "Width": null,
+        "Height": null,
+        "Anchor": 10,
+        "Origin": 9,
+        "UsesFixedAnchor": true,
+        "Settings": {
+          "sprite_name": "staffelglas/title-margin"
+        },
+        "Children": []
+      }
+    ]
+  }
+}

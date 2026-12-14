@@ -1,0 +1,133 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/v1/favicon.svg"><link rel="apple-touch-icon" href="/v1/site-icon.png">
+<title>Overview · osu!piano</title><link rel="stylesheet" href="/piano.css"><script src="/piano.js" defer></script>
+<header><a class="brand" href="/"><i class="piano-icon" aria-hidden="true"></i> osu!piano</a><nav aria-label="Site"><a id="overview-link" href="/" aria-current="page">Overview</a><a id="rankings-link" href="/rankings">Rankings</a><a id="maps-link" href="/maps">Native maps</a><a id="releases-link" href="/releases">Releases</a></nav></header>
+<main>
+<div id="public-overview">
+  <button class="section-menu" type="button" popovertarget="overview-menu">☰ &nbsp; Overview menu</button>
+  <nav class="project-index" id="overview-menu" aria-label="Explore osu!piano">
+    <a href="#overview">Project</a><a href="#features">Features</a><a href="#guide">Getting started</a><a href="#patch-notes">Patch notes</a>
+  </nav>
+  <section class="spread cover" id="overview" aria-labelledby="cover-title">
+    <div class="cover-copy">
+      <p class="availability">Coming soon</p>
+      <h1 id="cover-title">osu!piano</h1>
+      <p>A piano mode for osu!(lazer). Follow the falling notes on your computer keyboard or play along on a MIDI piano.</p>
+      <a class="action" href="#guide">Play your first song <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="gameplay-showcase">
+      <h2>Watch a song unfold</h2>
+      <p id="preview-intro">Follow a melody as the notes fall toward the keys. Watch how chords spread across the playfield as the preview moves from a compact keyboard to a full 88-key piano.</p>
+      <div class="preview-monitor">
+        <video id="mode-preview" controls playsinline preload="none" width="1280" height="720" aria-label="osu!piano gameplay preview" aria-describedby="preview-intro"></video>
+      </div>
+    </div>
+    <div class="layout-showcase">
+      <h2>Choose your playfield</h2>
+      <p>Compare the same 24-key chart in three styles. Each style supports 1 to 88 keys. Switch styles in <strong>Key profiles → Gameplay layout</strong>, or use <strong>Own Skin</strong> to play with your skin’s 7K notes and keys.</p>
+      <div class="layout-gallery">
+        <figure><img src="/v1/layout-midi.webp" width="756" height="480" loading="lazy" alt="Notes landing on white and black piano keys"><figcaption>MIDI</figcaption></figure>
+        <figure><img src="/v1/layout-circles.webp" width="756" height="480" loading="lazy" alt="Round notes landing in colored rings"><figcaption>Circles</figcaption></figure>
+        <figure><img src="/v1/layout-rectangles.webp" width="756" height="480" loading="lazy" alt="Flat notes falling through evenly spaced lanes"><figcaption>Rectangles</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="spread" id="features" aria-labelledby="feature-title">
+    <h1 id="feature-title">Features</h1>
+    <div class="feature-story">
+      <div><h2>Find a song</h2>
+        <p><strong>Automatic conversions.</strong> Pick an osu!standard beatmap you already own. Piano automatically turns it into notes for your keyboard.</p>
+        <p><strong>Native piano maps.</strong> Download pieces written for piano from the in-game song browser, individually or in song packs.</p>
+        <p><strong>Import your own charts.</strong> Bring MusicXML scores, 24K or 48K bmson charts, and Rock Band 3 Pro Keys charts into your song library.</p>
+        <details class="chart-import"><summary>How to import a song</summary>
+          <p>Drag the song ZIP into osu!(lazer), or open <strong>Settings → Gameplay → osu!piano → Import song → Import song folder…</strong> and choose the folder containing your chart.</p>
+          <p>For bmson, keep the chart’s referenced audio files with it. For Rock Band 3 Pro Keys, include the chart MIDI and a matching mixed audio track. Your imported song appears in song select as a native piano map.</p>
+        </details>
+        <a href="/maps">Browse native maps →</a>
+      </div>
+      <img src="/v1/feature-song-select.webp" alt="The in-game song list beside a piano map’s leaderboard" width="1080" height="608" loading="lazy">
+    </div>
+    <div class="feature-story practice">
+      <div><h2>Play at your pace</h2>
+        <p><strong>Familiar mods.</strong> Choose No Fail to keep the music going through missed notes, or try Double Time for a faster run.</p>
+        <p><strong>Stop Motion.</strong> Take your time finding a chord. The song waits for the right keys before moving on.</p>
+      </div>
+      <img src="/v1/piano-preview.webp" alt="Falling piano notes above their matching keys during a song" width="1280" height="720" loading="lazy">
+    </div>
+    <div class="feature-story">
+      <div><h2>See where you stand</h2>
+        <p><strong>Song leaderboards.</strong> Compare scores with friends on the same difficulty and watch a saved replay.</p>
+        <p><strong>Player rankings.</strong> See your worldwide and country ranks in-game. Open your piano profile to track accuracy, performance points and best combo.</p>
+        <a href="/rankings">Explore player rankings →</a>
+      </div>
+      <img src="/v1/feature-rankings.webp" alt="The piano rankings screen showing players and their performance points" width="1060" height="416" loading="lazy">
+    </div>
+    <aside class="update-note"><h2>Keep piano up to date</h2><p>Open piano settings and select <strong>Check for updates</strong>. Download the update in-game and restart osu! when you’re ready.</p></aside>
+  </section>
+  <section class="spread" id="guide" aria-labelledby="guide-title">
+    <h1 id="guide-title">Getting started</h1>
+    <div class="lesson">
+      <div data-step="#guide">
+        <h2>Step 1 of 3 · Install</h2>
+        <a class="action" id="guide-download" href="/releases">Download osu!piano ↓</a>
+        <ol><li>In desktop osu!(lazer), go to <strong>Settings → Open osu! folder</strong>, then close the game.</li><li>Copy <strong>osu.Game.Rulesets.Piano.dll</strong> into the <strong>rulesets</strong> folder. If you downloaded a ZIP, extract the DLL first.</li><li>Restart osu! and select the piano icon.</li></ol>
+        <a class="lesson-next" href="#guide-keys">Next: Choose your keys →</a>
+      </div>
+      <div data-step="#guide-keys">
+        <h2>Step 2 of 3 · Choose your keys</h2>
+        <h3>Set up a key profile</h3>
+        <p>A profile remembers which keys you play and how the notes look. <strong>Computer keyboard</strong> is active on a fresh install, so you can go straight to your first song.</p>
+        <p>To make your own, open <strong>Settings → Gameplay → osu!piano → Key profiles</strong>.</p>
+        <ol>
+          <li>Select <strong>+ New profile</strong>, give it a name, and choose <strong>Custom keys</strong>.</li>
+          <li>Choose your key count and gameplay layout. Select <strong>Assign in order</strong>, then press the keys you want to use from left to right.</li>
+          <li>Select <strong>Save &amp; use</strong> to play with this setup. To switch back later, open a saved profile and select <strong>Use profile</strong>.</li>
+        </ol>
+        <div class="midi-setup" role="region" aria-labelledby="midi-setup-title">
+          <h3 id="midi-setup-title">Connect a MIDI keyboard</h3>
+          <ol>
+            <li>Connect and power on your instrument. In osu!(lazer), open <strong>Settings → Input</strong> and turn on the switch beside the <strong>MIDI</strong> device heading. This lets osu! receive notes from the keyboard.</li>
+            <li>Return to <strong>Key profiles</strong>. If your instrument spans C3 to C5, open <strong>25-key MIDI</strong> and select <strong>Use profile</strong>.</li>
+            <li>For a different range, select <strong>+ New profile → MIDI keyboard</strong> and choose your keyboard size. Select <strong>Detect from keyboard</strong> and press your lowest key. Check the note range in the preview, then select <strong>Save &amp; use</strong>.</li>
+          </ol>
+        </div>
+        <a class="lesson-next" href="#guide-play">Next: Play a song →</a>
+      </div>
+      <div data-step="#guide-play">
+        <h2>Step 3 of 3 · Play a song</h2>
+        <p>Pick a native piano map or a familiar osu!standard beatmap in song select. Press each key as the note reaches the piano. Hold long notes until their tails reach the keys.</p><p>To have the song wait while you find each note, choose <strong>Stop Motion</strong> in Mods.</p>
+        <a class="lesson-next" href="/maps">Find your next piano map →</a>
+      </div>
+    </div>
+  </section>
+  <section class="spread" id="patch-notes" aria-labelledby="notes-title">
+    <h1 id="notes-title">Patch notes</h1>
+    <ol class="journal">
+      <li><time datetime="2026-12-03"><b>03</b> Dec 2026</time><div><h2>Find a map that fits</h2><p>Search by title or artist, filter by difficulty or ranked status, and see every difficulty in a set before downloading.</p><a href="/maps">Explore native maps ↗</a></div></li>
+      <li><time datetime="2026-11-30"><b>30</b> Nov 2026</time><div><h2>Three keyboards on film</h2><p>See how three pieces feel on 25, 49 and 88 keys in the new gameplay preview.</p><a href="#overview">Watch the film →</a></div></li>
+    </ol><a href="/releases">Release archive ↗</a>
+  </section>
+</div>
+<div id="public-masthead" hidden class="masthead"><div class="headline"><h1 id="public-heading">Player rankings</h1><p>Welcome to osu!piano, an unofficial, community-made piano mode for the rhythm game osu!</p></div><div class="stage" aria-hidden="true"></div></div>
+<div class="ranking-layout" id="ranking-panel" hidden><form id="filters"><h2>Filters</h2><label>Username<input type="search" id="username" name="username" maxlength="128" placeholder="Search players"></label><label>Country<select id="country"><option value="">Worldwide</option></select></label>
+<label>Key group<select id="keys"><option value="">All key counts</option><option>21-35</option><option>36-50</option><option>51-65</option><option>66-88</option></select></label><button type="submit">Search</button></form><div class="standings">
+<section><table><thead><tr><th>Rank</th><th>Player</th><th>Country</th><th>PP</th></tr></thead><tbody id="players"></tbody></table></section>
+<footer><button id="prev" disabled>← Previous</button><span id="status" role="status">Loading…</span><button id="next" disabled>Next →</button></footer></div></div><div id="public-maps" hidden>
+<form class="bar" id="map-search">
+<div class="map-query-group"><label>Title or artist<input type="search" id="map-query" maxlength="128"></label><button>Search maps</button></div>
+<label>Rank status<select id="map-rank"><option value="">All statuses</option><option value="ranked">Ranked</option><option value="unranked">Unranked</option></select></label>
+<fieldset class="star-filter"><legend>Star difficulty</legend><output id="star-values"></output><div class="star-track">
+<input type="range" aria-label="Minimum stars" id="min-stars" min="0" max="10" step="0.1" value="0">
+<input type="range" aria-label="Maximum stars" id="max-stars" min="0" max="10" step="0.1" value="10"></div></fieldset></form>
+<section><table><thead><tr><th>Beatmap</th><th>Difficulties</th><th>Scoring players</th><th>Download</th></tr></thead><tbody id="public-map-rows"></tbody></table></section>
+<footer><button id="map-prev" disabled>← Previous</button><span id="map-status" role="status"></span><button id="map-next" disabled>Next →</button></footer></div><div id="public-releases" hidden><p id="release-status" role="status"></p>
+<section><table><thead><tr><th>Version</th><th>Channel</th><th>Published</th><th>Download</th><th>Notes</th></tr></thead><tbody id="release-list"></tbody></table></section>
+<p><a class="download" href="https://github.com/SSchwarberg/Osu-Piano/releases">All releases on GitHub</a></p></div>
+<footer class="contact-links" aria-label="Contact">
+<ul>
+<li><a href="https://osu.ppy.sh/users/3078914" aria-label="Contact the developer on osu!">
+<span class="osu-mark" aria-hidden="true">osu!</span>Contact the developer</a></li>
+<li><a href="https://github.com/SSchwarberg/Osu-Piano/issues" aria-label="Report bugs and suggest features on GitHub">
+<svg viewBox="0 0 98 96" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M48.854 0C21.839 0 0 22 0 49.217c0 21.756 13.993 40.172 33.405 46.69 2.427.49 3.316-1.059 3.316-2.362 0-1.141-.08-5.052-.08-9.127-13.59 2.934-16.42-5.867-16.42-5.867-2.184-5.704-5.42-7.17-5.42-7.17-4.448-3.015.324-3.015.324-3.015 4.934.326 7.523 5.052 7.523 5.052 4.367 7.496 11.404 5.378 14.235 4.074.404-3.178 1.699-5.378 3.074-6.6-10.839-1.141-22.243-5.378-22.243-24.283 0-5.378 1.94-9.778 5.014-13.2-.485-1.222-2.184-6.275.486-13.038 0 0 4.125-1.304 13.426 5.052a46.97 46.97 0 0 1 12.214-1.63c4.125 0 8.33.571 12.213 1.63 9.302-6.356 13.427-5.052 13.427-5.052 2.67 6.763.97 11.816.485 13.038 3.155 3.422 5.015 7.822 5.015 13.2 0 18.905-11.404 23.06-22.324 24.283 1.78 1.548 3.316 4.481 3.316 9.126 0 6.6-.08 11.897-.08 13.526 0 1.304.89 2.853 3.316 2.364 19.412-6.52 33.405-24.935 33.405-46.691C97.707 22 75.788 0 48.854 0z" fill="currentColor"/></svg>Report bugs and suggest features</a></li>
+</ul>
+</footer></main></html>

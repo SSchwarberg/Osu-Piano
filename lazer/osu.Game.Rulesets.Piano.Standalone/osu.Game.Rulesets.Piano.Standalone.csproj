@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PathMap Condition="'$(PathMap)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))=/_</PathMap>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../server/client-version.txt').Trim())</Version>
+    <AssemblyName>osu.Game.Rulesets.Piano</AssemblyName>
+    <PackageId>osu.Game.Rulesets.Piano.Standalone</PackageId>
+    <RootNamespace>osu.Game.Rulesets.Piano</RootNamespace>
+    <DefineConstants>$(DefineConstants);PIANO_STANDALONE</DefineConstants>
+    <PianoSource>../osu.Game.Rulesets.Piano</PianoSource>
+    <RulesetExport>$(MSBuildThisFileDirectory)../../artifacts/rulesets/$(Configuration)</RulesetExport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Condition="'$(LazerReferenceDirectory)' == ''" Include="../osu.Game.Rulesets.Mania/osu.Game.Rulesets.Mania.csproj" />
+    <PackageReference Condition="'$(LazerReferenceDirectory)' != ''" Remove="@(PackageReference)" />
+    <Reference Condition="'$(LazerReferenceDirectory)' != ''" Include="$(LazerReferenceDirectory)/osu.Game.dll;$(LazerReferenceDirectory)/osu.Game.Resources.dll;$(LazerReferenceDirectory)/osu.Game.Rulesets.Mania.dll;$(LazerReferenceDirectory)/osu.Framework.dll;$(LazerReferenceDirectory)/osuTK.dll;$(LazerReferenceDirectory)/Realm.dll;$(LazerReferenceDirectory)/MongoDB.Bson.dll;$(LazerReferenceDirectory)/Commons.Music.Midi.dll;$(LazerReferenceDirectory)/ppy.ManagedBass.dll;$(LazerReferenceDirectory)/ppy.ManagedBass.Mix.dll" Private="false" />
+    <Compile Include="$(PianoSource)/*.cs;$(PianoSource)/Skinning/*.cs;$(PianoSource)/Properties/*.cs" />
+    <EmbeddedResource Include="$(PianoSource)/Resources/**/*" Link="Resources/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Remove="$(PianoSource)/Resources/Import/LegacyMusicXml.tsv" Condition="'$(IncludeLegacyMusicXml)' != 'true'" />
+  </ItemGroup>
+  <Target Name="ExportStandaloneRuleset" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(RulesetExport)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)../../FIRST-SONG.md" DestinationFolder="$(RulesetExport)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)../../examples/first-song/Hot-Cross-Buns/Hot-Cross-Buns.musicxml" DestinationFolder="$(RulesetExport)/Hot-Cross-Buns" SkipUnchangedFiles="true" />
+    <Copy Condition="'$(PianoInstallDirectory)' != ''" SourceFiles="$(TargetPath)" DestinationFolder="$(PianoInstallDirectory)" />
+  </Target>
+</Project>

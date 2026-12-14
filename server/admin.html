@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/v1/favicon.svg"><link rel="apple-touch-icon" href="/v1/site-icon.png">
+<title>Server overview · osu!piano</title><link rel="stylesheet" href="/admin?asset=piano.css"><script src="/admin?asset=piano.js" defer></script>
+<header><a class="brand" href="/"><i class="piano-icon" aria-hidden="true"></i> osu!piano</a><nav><a href="/">Overview</a><a href="/rankings">Rankings</a><a href="/maps">Native maps</a><a id="releases-link" href="/releases">Releases</a><a href="/admin" aria-current="page">Admin</a></nav></header>
+<main><div class="masthead"><div class="headline"><h1 id="admin-heading">Server overview</h1></div><div class="stage" aria-hidden="true"></div></div><nav class="admin-nav" aria-label="Administration">
+<a href="#overview">Overview</a><a href="#players">Players &amp; scores</a><a href="#warnings">Status warnings</a><a href="#maps">Native maps</a><a href="#uploads">Score-only uploads</a><a href="#traffic">Traffic &amp; logs</a><a href="#backups">Backups</a><a href="#access">Admin access</a></nav>
+<p id="moderation-status" role="status"></p>
+<div data-panel="access" hidden>
+<form id="password-form" method="post"><label>Current password<input id="current-password" type="password" autocomplete="current-password" required></label>
+<label>New password (12–256 characters)<input id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+<label>Confirm new password<input id="confirm-password" type="password" autocomplete="new-password" required></label>
+<button type="submit">Update password</button></form><p id="password-status" role="status"></p>
+</div><div data-panel="overview traffic"><div class="bar"><p id="status" role="status">Loading…</p><label>Time range<select id="window"><option value="1h">1 hour</option><option value="24h">24 hours</option><option value="7d">7 days</option></select></label></div>
+</div><div data-panel="overview"><div class="cards"><article><h2>CPU</h2><strong id="cpu">—</strong></article><article><h2>Memory</h2><strong id="ram">—</strong></article><article><h2>Disk space available</h2><strong id="disk">—</strong></article><article><h2>Score database</h2><strong id="db">—</strong></article></div>
+<h2>Score library</h2>
+<div class="cards"><article><h2>Uploaded scores</h2><strong id="score-count">—</strong></article>
+<article><h2>Users</h2><strong id="user-count">—</strong></article>
+<article><h2>Stored replays</h2><strong id="replay-count">—</strong></article></div>
+<p><a href="#uploads">Review score-only uploads</a></p>
+</div><div data-panel="backups" hidden>
+<p id="backup-status" role="status">Loading backup history…</p>
+<section><table><thead><tr><th>Started (UTC)</th><th>Duration</th><th>Snapshot</th><th>Result</th></tr></thead><tbody id="backup-history"></tbody></table></section>
+</div><div data-panel="uploads" hidden><div class="bar"><label>Name<input id="uploads-name" type="search" maxlength="128" placeholder="Song, artist or difficulty"></label><label>Review status<select id="upload-scope"><option value="">In review</option><option value="excluded">Excluded from review</option><option value="blacklisted">Blacklisted</option></select></label><div id="uploads-pages" class="pager"></div></div>
+<section><table><thead><tr><th>Song / difficulty</th><th>Revision</th><th>Scores</th><th>Actions</th></tr></thead><tbody id="uploads-list"></tbody></table></section>
+</div><div data-panel="warnings" hidden>
+<section><table><thead><tr><th>Difficulty / revision</th><th>Stored status</th><th>Reported status</th><th>Account</th><th>Reports</th><th>Last report (UTC)</th><th>Review</th></tr></thead><tbody id="warnings-list"></tbody></table></section>
+<div id="warnings-pages" class="pager"></div>
+</div><div data-panel="players" hidden>
+<form id="owner-search" class="bar"><label>Name, alias or account ID<input type="search" id="owner-query" maxlength="128"></label><label>Players<select id="user-scope"><option value="">All players</option><option value="with-scores">With scores</option><option value="blocked">Uploads blocked</option><option value="allowed">Uploads allowed</option><option value="disputed">With disputes</option></select></label>
+<label>Sort by<select id="user-sort"><option value="">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="scores">Most scores</option><option value="disputes">Most disputes</option></select></label><button>Search</button></form>
+<section><table><thead><tr><th>Account</th><th>Public alias</th><th>Plays</th><th>Disputed revisions</th><th>Uploads</th><th>Actions</th></tr></thead><tbody id="users-list"></tbody></table></section>
+<div id="users-pages" class="pager"></div>
+<div id="player-tools" hidden><h3 id="manage-name"></h3>
+<form id="alias-form" class="bar"><label>Public alias<input id="alias-input" maxlength="128" placeholder="Use account name"></label>
+<div class="alias-color"><label><input type="checkbox" id="custom-name-color">Custom name color</label>
+<input type="color" id="name-color" aria-label="Player name color" disabled></div>
+<button type="submit">Save changes</button></form>
+<form class="bar" id="score-search"><label>Chart, artist, difficulty or ID<input id="score-query" type="search" maxlength="128"></label>
+<label>Scores<select id="score-scope"><option value="">All scores</option><option value="ranked">Ranked charts</option><option value="replay">With replay</option><option value="no-replay">Without replay</option></select></label>
+<button>Search scores</button></form>
+<section><table id="player-scores"><thead><tr>
+<th><button type="button" data-sort="title">Chart / difficulty</button></th>
+<th><button type="button" data-sort="total">Score</button></th>
+<th><button type="button" data-sort="accuracy">Accuracy</button></th>
+<th><button type="button" data-sort="pp">PP</button></th>
+<th aria-sort="descending"><button type="button" data-sort="played">Played</button></th>
+<th><button type="button" data-sort="replay">Replay</button></th>
+<th></th></tr></thead><tbody id="scores-list"></tbody></table></section>
+<div class="score-actions"><div id="scores-pages" class="pager"></div><button type="button" id="purge-player">Purge all scores</button></div></div>
+</div><div data-panel="maps" hidden>
+<form id="chart-form" class="bar"><label>Song or song pack<input id="chart-file" type="file" accept=".osu,.osz" required></label><label id="rank-choice">Status<select id="upload-rank"><option value="publish">Unranked</option><option value="rank">Ranked</option></select></label><button id="rank-submit">Upload</button><button type="button" id="cancel-replace" hidden>Cancel replacement</button></form>
+<p id="replacement-help" hidden>Choose the updated .osu difficulty to rank. Scores on the previous revision stay in history and earn 0 PP. The original song pack keeps its existing files.</p>
+<div class="bar"><label>Name<input id="maps-name" type="search" maxlength="128" placeholder="Beatmap, artist or difficulty"></label><label>Show maps<select id="admin-map-status"><option value="">All rank statuses</option><option value="ranked">Ranked</option><option value="unranked">Unranked</option></select></label><div id="maps-pages" class="pager"></div></div>
+<section><table class="native-map-table"><thead><tr><th>Beatmap</th><th>Difficulties</th><th>Scoring players</th><th>Download</th></tr></thead><tbody id="maps-list"></tbody></table></section>
+<input id="package-file" type="file" accept=".osz" hidden></div><div data-panel="overview">
+<h2>Resource usage</h2><section class="plot"><div class="legend"><span>● CPU</span><span>● RAM</span></div><canvas id="chart" aria-label="CPU and RAM usage from 0 to 100 percent"></canvas><div class="axis"><span id="start"></span><span id="end"></span></div></section>
+</div><div data-panel="traffic" hidden><div class="bar"><h2>Incoming traffic</h2><button type="button" id="purge-traffic">Clear service traffic…</button></div><section><table><thead><tr><th>API category</th><th>Requests</th><th>Per min</th><th>Errors</th><th>Received</th><th>Avg. latency</th></tr></thead><tbody id="traffic"></tbody></table></section>
+<h2>Request log</h2><div class="bar"><label>Source<select id="source"><option value="service">Piano service</option><option value="proxy">Nginx</option></select></label><label>API category<select id="area"><option value="">All categories</option></select></label><label>Status<select id="level"><option value="">All responses</option><option value="error">Errors only</option></select></label></div>
+<div class="bar"><span id="log-versions"></span><div class="pager" aria-label="Request log pages"><button id="log-newest" disabled>Previous</button><span id="log-page" aria-live="polite">Page 1</span><button id="log-older" disabled>Next</button></div></div>
+<section><table><thead><tr><th>Time</th><th>Category</th><th>HTTP</th><th>Latency</th><th>Request</th><th>Response detail</th><th>Client DLL</th><th>Server version</th></tr></thead><tbody id="events"></tbody></table></section><p role="status" id="log-note"></p></div></main></html>

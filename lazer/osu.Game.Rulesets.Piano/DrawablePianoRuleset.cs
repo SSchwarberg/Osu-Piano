@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Framework.Testing;
+using osu.Game.Scoring;
+using osu.Game.Screens;
+using osu.Game.Screens.Play;
+using osu.Game.Users;
+using osu.Game.Online.API;
+using osu.Game.Online.Spectator;
+using osu.Game.Configuration;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
+using osu.Game.Beatmaps;
+using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mania.Beatmaps;
+using osu.Game.Rulesets.Mania.UI;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Piano.Skinning;
+using osu.Game.Rulesets.UI;
+using osuTK;
+
+namespace osu.Game.Rulesets.Piano;
+
+internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod>? mods)
+    : DrawableManiaRuleset(ruleset, beatmap, mods)
+{
+    [Resolved(canBeNull: true)]
+    private GameplayState? gameplay { get; set; }
+
+    [Resolved(canBeNull: true)]
+    private IBindable<WorkingBeatmap>? workingBeatmap { get; set; }
+
+    [Resolved(canBeNull: true)] private IAPIProvider? api { get; set; }
+    [Resolved(canBeNull: true)] private OsuConfigManager? config { get; set; }
+
+    [Resolved(canBeNull: true)] private SpectatorClient? spectatorClient { get; set; }
+
+    [Resolved(canBeNull: true)] private BeatmapManager? beatmaps { get; set; }
+
+    private Score? recordedScore;
+    private PianoLivePublisher? live;
+    private bool isSoloPlay;
+
+#if PIANO_STANDALONE
+    [Resolved(canBeNull: true)] private osu.Game.Online.Chat.ChannelManager? chat { get; set; }
+    private StandalonePianoNowPlaying? nowPlaying;
+#endif
+
+    private bool checkedSoloActivity;
+    private bool menusStyled;
+
+    private void updateSoloActivity()
+    {
+        if (this.FindClosestParent<SoloPlayer>() is not IOsuScreen player)
+        {
+            checkedSoloActivity = true;
+            return;
+        }
+
+        if (player.Activity.Value == null) return;
+        checkedSoloActivity = true;
+        if (player.Activity.Value is not UserActivity.InSoloGame solo) return;
+
+        isSoloPlay = true;
+        int keys = ((PianoBeatmap)Beatmap).Profile.Keys.Length;
+#if PIANO_STANDALONE
+        if (chat != null && api != null)
+            nowPlaying = new StandalonePianoNowPlaying(chat.CurrentChannel, solo, api.Endpoints.WebsiteUrl, ruleset.Description, keys);
+#endif
+        player.Activity.Value = new UserActivity.InSoloGame
+        {
+            BeatmapID = solo.BeatmapID,
+            BeatmapDisplayTitle = solo.BeatmapDisplayTitle,
+            RulesetID = solo.RulesetID,
+            RulesetPlayingVerb = $"Playing {keys}K osu!Piano",
+        };
+    }
+
+    protected override ReplayRecorder CreateReplayRecorder(Score score)
+    {
+        recordedScore = score;
+        return base.CreateReplayRecorder(score);
+    }
+
+    [Resolved(canBeNull: true)] private GameplayClockContainer? clockContainer { get; set; }
+    private FramedBeatmapClock? songClock;
+    internal PianoModStopMotion.Playback? StopMotion { get; set; }
+
+    protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+    {
+        var dependencies = base.CreateChildDependencies(parent);
+        if (!Mods.Any(mod => mod is PianoModStopMotion) || parent.Get<GameplayClockContainer>() is not { } source)
+            return dependencies;
+
+        var practiceDependencies = new DependencyContainer(dependencies);
+        practiceDependencies.CacheAs<IGameplayClock>(new PianoModStopMotion.JudgementClock(source,
+            time => gameplay == null || HasReplayLoaded.Value ? time : StopMotion?.LimitTime(time) ?? time));
+        return practiceDependencies;
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+        if (StopMotion == null || gameplay == null || clockContainer == null || clockContainer.IsPaused.Value || HasReplayLoaded.Value) return;
+        songClock ??= clockContainer.ChildrenOfType<FramedBeatmapClock>().FirstOrDefault();
+        if (songClock != null) StopMotion.Update(songClock, clockContainer.Seek, gameplay.HasCompleted);
+    }
+
+    protected override void UpdateAfterChildren()
+    {
+        base.UpdateAfterChildren();
+        if (!menusStyled)
+            menusStyled = this.FindClosestParent<Player>() is not { } player || PianoGameplayMenu.Apply(player);
+        if (!checkedSoloActivity) updateSoloActivity();
+        if (isSoloPlay && recordedScore != null && gameplay != null && !HasReplayLoaded.Value)
+        {
+            bool visible = api?.IsLoggedIn == true && config?.Get<UserStatus>(OsuSetting.UserOnlineStatus) == UserStatus.Online;
+            bool watched = visible && spectatorClient?.WatchingUsers.Count > 0;
+            if (watched && live == null && !gameplay.HasCompleted && !gameplay.Mods.Any(m => m is ModAutoplay))
+            {
+                var layout = (PianoBeatmap)Beatmap;
+                live = new PianoLivePublisher(new PianoLiveSession(Guid.NewGuid().ToString("N"), api!.LocalUser.Value.Id,
+                    recordedScore.ScoreInfo.BeatmapHash, layout.Profile.Notes, layout.MiddleKeyOnRight, recordedScore.ScoreInfo.ModsJson, SpaceRepeats: true));
+            }
+            if (watched)
+                live?.Update(gameplay, gameplay.HasCompleted);
+            else if (live != null)
+            {
+                live.Close();
+                live = null;
+            }
+        }
+        if (recordedScore == null || gameplay?.HasPassed != true || HasReplayLoaded.Value || workingBeatmap == null)
+            return;
+
+        var score = recordedScore;
+        recordedScore = null;
+        if (PianoProfiles.Current.OfflineMode || api?.IsLoggedIn != true || api.LocalUser.Value.Id <= 1 || score.ScoreInfo.User.Id != api.LocalUser.Value.Id
+            || gameplay.Mods.Any(m => m is ModAutoplay or PianoModStopMotion) || score.Replay.Frames.Count == 0)
+            return;
+
+        var playable = (PianoBeatmap)Beatmap;
+        var map = workingBeatmap.Value;
+        bool native = map.BeatmapInfo.Ruleset.ShortName == "piano";
+        if (!native && !PianoOnline.IsEligibleConversion(map.BeatmapInfo)) return;
+        var submission = PianoSubmission.Capture(score, playable.Profile.Notes) with
+        {
+            Native = native,
+            SourceLoved = !native && map.BeatmapInfo.Status == BeatmapOnlineStatus.Loved,
+            SourceOnlineId = map.BeatmapInfo.OnlineID,
+            SourceRanked = map.BeatmapInfo.Status switch
+            {
+                BeatmapOnlineStatus.None or BeatmapOnlineStatus.LocallyModified => null,
+                BeatmapOnlineStatus.Ranked => true,
+                _ => false
+            }
+        };
+        var scoreMods = gameplay.Mods.ToArray();
+        int userId = api.LocalUser.Value.Id;
+        _ = Task.Run(() => PianoOnline.Upload(submission, map, ruleset, scoreMods, api, userId, beatmaps));
+    }
+
+    protected override void Dispose(bool isDisposing)
+    {
+#if PIANO_STANDALONE
+        nowPlaying?.Dispose();
+#endif
+        if (gameplay != null) live?.Update(gameplay, true);
+        base.Dispose(isDisposing);
+    }
+
+    public override int Variant => 0;
+
+    protected override Playfield CreatePlayfield()
+    {
+        var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
+        var keyboard = ((PianoBeatmap)Beatmap).CreateKeyboard(() => bindings.MidiVelocity);
+        return new PianoPlayfield(Beatmap.Stages, keyboard);
+    }
+
+    private partial class PianoPlayfield : ManiaPlayfield
+    {
+        private readonly bool stretchToHud;
+
+        public PianoPlayfield(List<StageDefinition> stages, MusicXmlKeyboard? keyboard)
+            : base(stages)
+        {
+            if (keyboard != null) AddInternal(keyboard);
+
+            // Small custom piano ranges should keep the same key proportions as a preset.
+            stretchToHud = stages[0] is MidiKeyboardLayout layout && layout.Width >= MidiKeyboardLayout.FullWidth - 0.01f;
+            AddInternal(new Box { RelativeSizeAxes = Axes.Both, Colour = PianoSkin.StageColour, Depth = float.MaxValue });
+#if !PIANO_STANDALONE
+            foreach (var stage in Stages)
+                foreach (var column in stage.Columns)
+                    column.HitObjectArea.ClipAtHitPosition = true;
+#endif
+        }
+
+#if PIANO_STANDALONE
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            foreach (var stage in Stages)
+                StandaloneStage.Apply(stage);
+        }
+#endif
+
+        protected override void Update()
+        {
+            base.Update();
+            var stage = Stages[0];
+            if (stage.DrawWidth <= 0 || DrawWidth <= 0) return;
+
+            float scale = PianoSidebar.HorizontalScale(DrawWidth);
+            float expandedWidth = DrawWidth - 2 * PianoSidebar.Width * scale;
+            float reclaimed = (PianoSidebar.Width - PianoSidebar.TabWidth) * scale;
+            float left = reclaimed * PianoSidebar.Left.Hidden;
+            float right = reclaimed * PianoSidebar.Right.Hidden;
+            float initialWidth = stretchToHud ? expandedWidth : Math.Min(stage.DrawWidth, expandedWidth);
+            stage.Scale = new Vector2((initialWidth + left + right) / stage.DrawWidth, 1);
+            stage.X = (right - left) / 2;
+        }
+    }
+
+    protected override PassThroughInputManager CreateInputManager()
+        => new PianoInputManager(Ruleset.RulesetInfo, ((PianoBeatmap)Beatmap).Profile);
+
+    private partial class PianoInputManager : ManiaInputManager
+    {
+        public PianoInputManager(RulesetInfo info, PianoProfile profile)
+            : base(info, 0)
+        {
+            ((ProfileBindings)KeyBindingContainer).Mappings = profile.Keys.SelectMany((key, lane) =>
+                key.Inputs().Select(input => new KeyBinding(Enum.Parse<InputKey>(input), (ManiaAction)lane))).ToArray();
+        }
+
+        protected override KeyBindingContainer<ManiaAction> CreateKeyBindingContainer(RulesetInfo ruleset, int variant, SimultaneousBindingMode unique)
+            => new ProfileBindings(unique);
+    }
+
+    private partial class ProfileBindings(SimultaneousBindingMode mode) : KeyBindingContainer<ManiaAction>(mode)
+    {
+        // KeyBindingPressEvent carries only the action. Keep its originating MIDI velocity
+        // available during synchronous dispatch, including when the pitch has been remapped.
+        public byte? MidiVelocity { get; private set; }
+
+        protected override bool Handle(UIEvent e)
+        {
+            var previous = MidiVelocity;
+            MidiVelocity = (e as MidiDownEvent)?.Velocity;
+            try
+            {
+                return base.Handle(e);
+            }
+            finally
+            {
+                MidiVelocity = previous;
+            }
+        }
+
+        public KeyBinding[] Mappings { get; set; } = [];
+        public override IEnumerable<IKeyBinding> DefaultKeyBindings => Mappings;
+        protected override bool HandleRepeats => false;
+    }
+}

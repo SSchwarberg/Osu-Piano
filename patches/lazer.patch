@@ -1,0 +1,943 @@
+diff --git a/osu.Desktop.slnf b/osu.Desktop.slnf
+index 606988ccdfdeebd8ca4906a84207ca6225b40801..a6bad9310334aaf612b9801bf2b6789532c0c441 100644
+--- a/osu.Desktop.slnf
++++ b/osu.Desktop.slnf
+@@ -8,6 +8,8 @@
+       "osu.Game.Rulesets.Catch\\osu.Game.Rulesets.Catch.csproj",
+       "osu.Game.Rulesets.Mania.Tests\\osu.Game.Rulesets.Mania.Tests.csproj",
+       "osu.Game.Rulesets.Mania\\osu.Game.Rulesets.Mania.csproj",
++      "osu.Game.Rulesets.Piano\\osu.Game.Rulesets.Piano.csproj",
++      "osu.Game.Rulesets.Piano.Standalone\\osu.Game.Rulesets.Piano.Standalone.csproj",
+       "osu.Game.Rulesets.Osu.Tests\\osu.Game.Rulesets.Osu.Tests.csproj",
+       "osu.Game.Rulesets.Osu\\osu.Game.Rulesets.Osu.csproj",
+       "osu.Game.Rulesets.Taiko.Tests\\osu.Game.Rulesets.Taiko.Tests.csproj",
+diff --git a/osu.Desktop/osu.Desktop.csproj b/osu.Desktop/osu.Desktop.csproj
+index 6c5130953d605d3bb7c93f2ffe3a981458d14f78..7f50d718c2ee4924c67f2c30c435af0f5dca8e24 100644
+--- a/osu.Desktop/osu.Desktop.csproj
++++ b/osu.Desktop/osu.Desktop.csproj
+@@ -28,6 +28,7 @@
+     <ProjectReference Include="..\osu.Game.Rulesets.Osu\osu.Game.Rulesets.Osu.csproj"/>
+     <ProjectReference Include="..\osu.Game.Rulesets.Catch\osu.Game.Rulesets.Catch.csproj"/>
+     <ProjectReference Include="..\osu.Game.Rulesets.Mania\osu.Game.Rulesets.Mania.csproj"/>
++    <ProjectReference Include="..\osu.Game.Rulesets.Piano\osu.Game.Rulesets.Piano.csproj"/>
+     <ProjectReference Include="..\osu.Game.Rulesets.Taiko\osu.Game.Rulesets.Taiko.csproj"/>
+   </ItemGroup>
+   <ItemGroup Label="Package References">
+diff --git a/osu.Game.Rulesets.Mania.Tests/osu.Game.Rulesets.Mania.Tests.csproj b/osu.Game.Rulesets.Mania.Tests/osu.Game.Rulesets.Mania.Tests.csproj
+index 9c42f72a90865d99a0ef52a9aa5b5d7483cf1b01..5c5458d78e71be321583024f060ad7bf3fd9e14d 100644
+--- a/osu.Game.Rulesets.Mania.Tests/osu.Game.Rulesets.Mania.Tests.csproj
++++ b/osu.Game.Rulesets.Mania.Tests/osu.Game.Rulesets.Mania.Tests.csproj
+@@ -11,6 +11,7 @@
+   </PropertyGroup>
+   <ItemGroup Label="Project References">
+     <ProjectReference Include="..\osu.Game.Rulesets.Mania\osu.Game.Rulesets.Mania.csproj"/>
++    <ProjectReference Include="..\osu.Game.Rulesets.Piano\osu.Game.Rulesets.Piano.csproj"/>
+     <ProjectReference Include="..\osu.Game.Tests\osu.Game.Tests.csproj"/>
+   </ItemGroup>
+ </Project>
+diff --git a/osu.Game.Rulesets.Mania/Beatmaps/IStageColumnLayout.cs b/osu.Game.Rulesets.Mania/Beatmaps/IStageColumnLayout.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..19b0ad64cd8ba39b3f76a7523b0681e9bcf154ca
+--- /dev/null
++++ b/osu.Game.Rulesets.Mania/Beatmaps/IStageColumnLayout.cs
+@@ -0,0 +1,12 @@
++// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
++// See the LICENCE file in the repository root for full licence text.
++
++namespace osu.Game.Rulesets.Mania.Beatmaps
++{
++    /// <summary>Explicit stage coordinates for layouts with overlapping columns.</summary>
++    public interface IStageColumnLayout
++    {
++        float Width { get; }
++        (float X, float Width, float Depth) GetColumn(int index);
++    }
++}
+diff --git a/osu.Game.Rulesets.Mania/Edit/ManiaHitObjectComposer.cs b/osu.Game.Rulesets.Mania/Edit/ManiaHitObjectComposer.cs
+index 08fcc8a2bb50fad5afce6397b8d1367d58f0259f..127b95d1fd5609ec66ce77af44fba0e4b62fb8ee 100644
+--- a/osu.Game.Rulesets.Mania/Edit/ManiaHitObjectComposer.cs
++++ b/osu.Game.Rulesets.Mania/Edit/ManiaHitObjectComposer.cs
+@@ -70,7 +70,10 @@ public override SnapResult FindSnappedPositionAndTime(Vector2 screenSpacePositio
+             Playfield.GetColumnByPosition(screenSpacePosition);
+ 
+         protected override DrawableRuleset<ManiaHitObject> CreateDrawableRuleset(Ruleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod> mods) =>
+-            drawableRuleset = new DrawableManiaEditorRuleset(ruleset, beatmap, mods);
++            drawableRuleset = CreateEditorRuleset(ruleset, beatmap, mods);
++
++        protected virtual DrawableManiaEditorRuleset CreateEditorRuleset(Ruleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod> mods) =>
++            new DrawableManiaEditorRuleset(ruleset, beatmap, mods);
+ 
+         protected override ComposeBlueprintContainer CreateBlueprintContainer()
+             => new ManiaBlueprintContainer(this);
+diff --git a/osu.Game.Rulesets.Mania/Objects/Drawables/DrawableHoldNote.cs b/osu.Game.Rulesets.Mania/Objects/Drawables/DrawableHoldNote.cs
+index 7a9fb1377ee6806f3fa8db59f7bc24b0b7a87984..fa7dea3ae0d3f108c770bd886e9906552954eacf 100644
+--- a/osu.Game.Rulesets.Mania/Objects/Drawables/DrawableHoldNote.cs
++++ b/osu.Game.Rulesets.Mania/Objects/Drawables/DrawableHoldNote.cs
+@@ -3,6 +3,7 @@
+ 
+ #nullable disable
+ 
++using System;
+ using System.Linq;
+ using osu.Framework.Allocation;
+ using osu.Framework.Bindables;
+@@ -239,19 +240,6 @@ protected override void Update()
+                 Bottom = Direction.Value == ScrollingDirection.Up ? -Tail.Height : 0,
+             };
+ 
+-            // Pad the masking container to the starting position of the body piece (half-way under the head).
+-            // This is required to make the body start getting masked immediately as soon as the note is held.
+-            maskingContainer.Padding = new MarginPadding
+-            {
+-                Top = Direction.Value == ScrollingDirection.Up ? Head.Height / 2 : 0,
+-                Bottom = Direction.Value == ScrollingDirection.Down ? Head.Height / 2 : 0,
+-            };
+-
+-            // Position and resize the body to lie half-way under the head and the tail notes.
+-            // The rationale for this is account for heads/tails with corner radius.
+-            bodyPiece.Y = (Direction.Value == ScrollingDirection.Up ? 1 : -1) * Head.Height / 2;
+-            bodyPiece.Height = DrawHeight - Head.Height / 2 + Tail.Height / 2;
+-
+             if (Time.Current >= HitObject.StartTime)
+             {
+                 // As the note is being held, adjust the size of the sizing container. This has two effects:
+@@ -269,6 +257,31 @@ protected override void Update()
+             }
+             else
+                 sizingContainer.Height = 1;
++
++            bool up = Direction.Value == ScrollingDirection.Up;
++            if (bodyPiece.Drawable is IHoldNoteBody { CoversHeadAndTail: true })
++            {
++                // The head follows the judgement line during a hold. Resize the same surface
++                // to this moving edge so its rounded end stays attached to the pitch label.
++                float visibleHeight = sizingContainer.DrawHeight;
++                float length = visibleHeight + Tail.Height;
++                // Keep enough glass behind the label on short notes and just before release.
++                float extension = Math.Max(0, Head.Height - length);
++                maskingContainer.Padding = new MarginPadding { Top = up ? 0 : -extension, Bottom = up ? -extension : 0 };
++                bodyPiece.Y = (up ? 1 : -1) * (DrawHeight - visibleHeight);
++                bodyPiece.Height = Math.Max(Head.Height, length);
++            }
++            else
++            {
++                // Separate pieces meet half-way under the head and tail.
++                maskingContainer.Padding = new MarginPadding
++                {
++                    Top = up ? Head.Height / 2 : 0,
++                    Bottom = up ? 0 : Head.Height / 2,
++                };
++                bodyPiece.Y = (up ? 1 : -1) * Head.Height / 2;
++                bodyPiece.Height = DrawHeight - Head.Height / 2 + Tail.Height / 2;
++            }
+         }
+ 
+         protected override JudgementResult CreateResult(Judgement judgement) => new HoldNoteJudgementResult(HitObject, judgement);
+diff --git a/osu.Game.Rulesets.Mania/Skinning/Default/IHoldNoteBody.cs b/osu.Game.Rulesets.Mania/Skinning/Default/IHoldNoteBody.cs
+index 1f290f1f1c3408235c86399bc830f59572661a40..91795471b3ed57fc85ba70a243c781d9278d860a 100644
+--- a/osu.Game.Rulesets.Mania/Skinning/Default/IHoldNoteBody.cs
++++ b/osu.Game.Rulesets.Mania/Skinning/Default/IHoldNoteBody.cs
+@@ -8,6 +8,11 @@ namespace osu.Game.Rulesets.Mania.Skinning.Default
+     /// </summary>
+     public interface IHoldNoteBody
+     {
++        /// <summary>
++        /// Whether the body draws one continuous surface covering the visible head and tail.
++        /// </summary>
++        bool CoversHeadAndTail => false;
++
+         /// <summary>
+         /// Recycles the contents of this <see cref="IHoldNoteBody"/> to free used resources.
+         /// </summary>
+diff --git a/osu.Game.Rulesets.Mania/UI/ColumnFlow.cs b/osu.Game.Rulesets.Mania/UI/ColumnFlow.cs
+index 03e5791519e7969dec35048da7b6253682d9a568..4df4f6ef4247cd53bd7e075b91dc24d56bd28c00 100644
+--- a/osu.Game.Rulesets.Mania/UI/ColumnFlow.cs
++++ b/osu.Game.Rulesets.Mania/UI/ColumnFlow.cs
+@@ -30,7 +30,7 @@ public partial class ColumnFlow<TContent> : CompositeDrawable
+         /// </summary>
+         public TContent[] Content { get; }
+ 
+-        private readonly FillFlowContainer<Container<TContent>> columns;
++        private readonly Container<TContent>[] columns;
+         private readonly StageDefinition stageDefinition;
+ 
+         public new bool Masking
+@@ -50,15 +50,32 @@ public ColumnFlow(StageDefinition stageDefinition)
+ 
+             Masking = true;
+ 
+-            InternalChild = columns = new FillFlowContainer<Container<TContent>>
++            columns = new Container<TContent>[stageDefinition.Columns];
++            if (stageDefinition is IStageColumnLayout keyboard)
+             {
+-                RelativeSizeAxes = Axes.Y,
+-                AutoSizeAxes = Axes.X,
+-                Direction = FillDirection.Horizontal,
+-            };
+-
+-            for (int i = 0; i < stageDefinition.Columns; i++)
+-                columns.Add(new Container<TContent> { RelativeSizeAxes = Axes.Y });
++                var surface = new Container { RelativeSizeAxes = Axes.Y, Width = keyboard.Width };
++                InternalChild = surface;
++                for (int i = 0; i < columns.Length; i++)
++                {
++                    var column = keyboard.GetColumn(i);
++                    surface.Add(columns[i] = new Container<TContent>
++                    {
++                        RelativeSizeAxes = Axes.Y, X = column.X, Width = column.Width, Depth = column.Depth
++                    });
++                }
++            }
++            else
++            {
++                var flow = new FillFlowContainer<Container<TContent>>
++                {
++                    RelativeSizeAxes = Axes.Y,
++                    AutoSizeAxes = Axes.X,
++                    Direction = FillDirection.Horizontal,
++                };
++                InternalChild = flow;
++                for (int i = 0; i < columns.Length; i++)
++                    flow.Add(columns[i] = new Container<TContent> { RelativeSizeAxes = Axes.Y });
++            }
+ 
+             AddLayout(layout);
+         }
+@@ -83,7 +100,8 @@ protected override void Update()
+ 
+             if (!layout.IsValid)
+             {
+-                updateColumnSize();
++                if (stageDefinition is not IStageColumnLayout)
++                    updateColumnSize();
+                 layout.Validate();
+             }
+         }
+diff --git a/osu.Game.Rulesets.Mania/UI/Components/ColumnHitObjectArea.cs b/osu.Game.Rulesets.Mania/UI/Components/ColumnHitObjectArea.cs
+index 46b6ef86f735ef459d35e0f2668a2609e0a20991..1e4e9c8488317dd8efb0beba678011cf203afd5c 100644
+--- a/osu.Game.Rulesets.Mania/UI/Components/ColumnHitObjectArea.cs
++++ b/osu.Game.Rulesets.Mania/UI/Components/ColumnHitObjectArea.cs
+@@ -20,6 +20,13 @@ public partial class ColumnHitObjectArea : HitPositionPaddedContainer
+ 
+         private readonly Container content;
+ 
++        /// <summary>Clip scrolling notes to the area ending at the judgement line.</summary>
++        public bool ClipAtHitPosition
++        {
++            get => content.Masking;
++            set => content.Masking = value;
++        }
++
+         public ColumnHitObjectArea()
+         {
+             AddRangeInternal(new[]
+diff --git a/osu.Game/Beatmaps/BeatmapConverter.cs b/osu.Game/Beatmaps/BeatmapConverter.cs
+index a0907e22cf3adbb9e3d6f46d247de78029d5884e..3651928ba53d383d37b1ea3a07f0788d8e503c90 100644
+--- a/osu.Game/Beatmaps/BeatmapConverter.cs
++++ b/osu.Game/Beatmaps/BeatmapConverter.cs
+@@ -70,7 +70,7 @@ protected virtual Beatmap<T> ConvertBeatmap(IBeatmap original, CancellationToken
+ 
+             beatmap.BeatmapInfo = original.BeatmapInfo;
+             beatmap.ControlPointInfo = original.ControlPointInfo;
+-            beatmap.HitObjects = convertHitObjects(original.HitObjects, original, cancellationToken).OrderBy(s => s.StartTime).ToList();
++            beatmap.HitObjects = ConvertHitObjects(original.HitObjects, original, cancellationToken).OrderBy(s => s.StartTime).ToList();
+             beatmap.Breaks = original.Breaks;
+             beatmap.AudioLeadIn = original.AudioLeadIn;
+             beatmap.StackLeniency = original.StackLeniency;
+@@ -91,7 +91,9 @@ protected virtual Beatmap<T> ConvertBeatmap(IBeatmap original, CancellationToken
+             return beatmap;
+         }
+ 
+-        private List<T> convertHitObjects(IReadOnlyList<HitObject> hitObjects, IBeatmap beatmap, CancellationToken cancellationToken)
++        protected void NotifyObjectConverted(HitObject source, IEnumerable<T> converted) => objectConverted?.Invoke(source, converted);
++
++        protected virtual List<T> ConvertHitObjects(IReadOnlyList<HitObject> hitObjects, IBeatmap beatmap, CancellationToken cancellationToken)
+         {
+             var result = new List<T>(hitObjects.Count);
+ 
+diff --git a/osu.Game/Beatmaps/BeatmapImporter.cs b/osu.Game/Beatmaps/BeatmapImporter.cs
+index f80c4de4ea6e159ad44534b4258880b736f89e51..753036368bf977a7997dbe92e78ad646fd37aa72 100644
+--- a/osu.Game/Beatmaps/BeatmapImporter.cs
++++ b/osu.Game/Beatmaps/BeatmapImporter.cs
+@@ -399,7 +399,7 @@ private List<BeatmapInfo> createBeatmapDifficulties(BeatmapSetInfo beatmapSet, R
+                     var decodedInfo = decoded.BeatmapInfo;
+                     var decodedDifficulty = decodedInfo.Difficulty;
+ 
+-                    var ruleset = realm.All<RulesetInfo>().FirstOrDefault(r => r.OnlineID == decodedInfo.Ruleset.OnlineID);
++                    var ruleset = realm.Find<RulesetInfo>(decodedInfo.Ruleset.ShortName);
+ 
+                     if (ruleset?.Available != true)
+                     {
+diff --git a/osu.Game/Beatmaps/BeatmapInfoExtensions.cs b/osu.Game/Beatmaps/BeatmapInfoExtensions.cs
+index d25a171023938eb21996bf5bf944fc015ae020bf..6e1758b7c28dc70817bccef8c2e8d8d5760a512f 100644
+--- a/osu.Game/Beatmaps/BeatmapInfoExtensions.cs
++++ b/osu.Game/Beatmaps/BeatmapInfoExtensions.cs
+@@ -72,6 +72,9 @@ public static bool AllowGameplayWithRuleset(this IBeatmapInfo beatmap, RulesetIn
+             if (beatmap.Ruleset.ShortName == ruleset.ShortName)
+                 return true;
+ 
++            if (allowConversion && ruleset.ShortName == "piano" && beatmap.Ruleset.ShortName == "mania")
++                return true;
++
+             if (allowConversion && beatmap.Ruleset.OnlineID == 0 && ruleset.OnlineID != 0)
+                 return true;
+ 
+diff --git a/osu.Game/Beatmaps/BeatmapManager.cs b/osu.Game/Beatmaps/BeatmapManager.cs
+index e88cfe77781800c947b071ceaaa1fe81144c7a8e..888dcda4add78bed65e084ad56374aa28eb0da41 100644
+--- a/osu.Game/Beatmaps/BeatmapManager.cs
++++ b/osu.Game/Beatmaps/BeatmapManager.cs
+@@ -144,7 +144,7 @@ public WorkingBeatmap CreateNew(RulesetInfo ruleset, APIUser user)
+         /// and represented by the returned <see cref="WorkingBeatmap"/>.
+         /// </summary>
+         /// <remarks>
+-        /// Contrary to <see cref="CopyExistingDifficulty"/>, this method does not preserve hitobjects and beatmap-level settings from <paramref name="referenceWorkingBeatmap"/>.
++        /// Contrary to <see cref="CopyExistingDifficulty(BeatmapSetInfo, WorkingBeatmap)"/>, this method does not preserve hitobjects and beatmap-level settings from <paramref name="referenceWorkingBeatmap"/>.
+         /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata and existing timing points.
+         /// </remarks>
+         /// <param name="targetBeatmapSet">The <see cref="BeatmapSetInfo"/> to add the new difficulty to.</param>
+@@ -190,13 +190,41 @@ public virtual WorkingBeatmap CreateNewDifficulty(BeatmapSetInfo targetBeatmapSe
+         /// <param name="targetBeatmapSet">The <see cref="BeatmapSetInfo"/> to add the copy to.</param>
+         /// <param name="referenceWorkingBeatmap">The <see cref="WorkingBeatmap"/> to be copied.</param>
+         public virtual WorkingBeatmap CopyExistingDifficulty(BeatmapSetInfo targetBeatmapSet, WorkingBeatmap referenceWorkingBeatmap)
++            => copyDifficulty(targetBeatmapSet, referenceWorkingBeatmap, referenceWorkingBeatmap.BeatmapInfo.Ruleset);
++
++        public WorkingBeatmap CopyExistingDifficulty(BeatmapSetInfo targetBeatmapSet, WorkingBeatmap referenceWorkingBeatmap, RulesetInfo targetRuleset)
++        {
++            var sourceRuleset = referenceWorkingBeatmap.BeatmapInfo.Ruleset;
++            if (sourceRuleset.Equals(targetRuleset))
++                return CopyExistingDifficulty(targetBeatmapSet, referenceWorkingBeatmap);
++
++            if (sourceRuleset.ShortName != "mania" || targetRuleset.ShortName != "piano")
++                throw new ArgumentException("Incompatible source and destination rulesets.", nameof(targetRuleset));
++
++            return copyDifficulty(targetBeatmapSet, referenceWorkingBeatmap, targetRuleset);
++        }
++
++        private WorkingBeatmap copyDifficulty(BeatmapSetInfo targetBeatmapSet, WorkingBeatmap referenceWorkingBeatmap, RulesetInfo targetRuleset)
+         {
+-            var newBeatmap = referenceWorkingBeatmap.GetPlayableBeatmap(referenceWorkingBeatmap.BeatmapInfo.Ruleset).Clone();
++            var copy = createDifficultyCopy(targetBeatmapSet, referenceWorkingBeatmap, targetRuleset);
++            return addDifficultyToSet(targetBeatmapSet, copy, referenceWorkingBeatmap.Skin, referenceWorkingBeatmap.Storyboard);
++        }
++
++        private static IBeatmap createDifficultyCopy(BeatmapSetInfo targetBeatmapSet, WorkingBeatmap referenceWorkingBeatmap, RulesetInfo targetRuleset)
++        {
++            var sourceRuleset = referenceWorkingBeatmap.BeatmapInfo.Ruleset;
++            var newBeatmap = referenceWorkingBeatmap.GetBeatmapForEditing().Clone();
+             BeatmapInfo newBeatmapInfo;
+ 
+             newBeatmap.BeatmapInfo = newBeatmapInfo = referenceWorkingBeatmap.BeatmapInfo.Clone();
+             // assign a new ID to the clone.
+             newBeatmapInfo.ID = Guid.NewGuid();
++            if (!sourceRuleset.Equals(targetRuleset))
++            {
++                // Mania rounds fractional key counts and can split the keyboard into two stages.
++                newBeatmap.Difficulty.CircleSize = sourceRuleset.CreateInstance().GetVariantForBeatmap(referenceWorkingBeatmap.BeatmapInfo);
++                newBeatmapInfo.Ruleset = targetRuleset;
++            }
+             // add "(copy)" suffix to difficulty name, and additionally ensure that it doesn't conflict with any other potentially pre-existing copies.
+             newBeatmapInfo.DifficultyName = NamingUtils.GetNextBestName(
+                 targetBeatmapSet.Beatmaps.Select(b => b.DifficultyName),
+@@ -206,7 +234,7 @@ public virtual WorkingBeatmap CopyExistingDifficulty(BeatmapSetInfo targetBeatma
+             // clear online properties.
+             newBeatmapInfo.ResetOnlineInfo();
+ 
+-            return addDifficultyToSet(targetBeatmapSet, newBeatmap, referenceWorkingBeatmap.Skin, referenceWorkingBeatmap.Storyboard);
++            return newBeatmap;
+         }
+ 
+         private WorkingBeatmap addDifficultyToSet(BeatmapSetInfo targetBeatmapSet, IBeatmap newBeatmap, ISkin beatmapSkin, Storyboard storyboard)
+diff --git a/osu.Game/Beatmaps/Formats/LegacyBeatmapDecoder.cs b/osu.Game/Beatmaps/Formats/LegacyBeatmapDecoder.cs
+index c851a8341213dea100064ec069cc109e47deecbb..ecc7316cb26fe43027d7face3fa1d6f8a908e54e 100644
+--- a/osu.Game/Beatmaps/Formats/LegacyBeatmapDecoder.cs
++++ b/osu.Game/Beatmaps/Formats/LegacyBeatmapDecoder.cs
+@@ -119,10 +119,12 @@ private static void applyDifficultyRestrictions(BeatmapDifficulty difficulty, Be
+         {
+             difficulty.DrainRate = Math.Clamp(difficulty.DrainRate, 0, 10);
+ 
+-            // mania uses "circle size" for key count, thus different allowable range
+-            difficulty.CircleSize = beatmap.BeatmapInfo.Ruleset.OnlineID != 3
+-                ? Math.Clamp(difficulty.CircleSize, 0, 10)
+-                : Math.Clamp(difficulty.CircleSize, 1, MAX_MANIA_KEY_COUNT);
++            difficulty.CircleSize = beatmap.BeatmapInfo.Ruleset.ShortName switch
++            {
++                "piano" => Math.Clamp(difficulty.CircleSize, 1, 88),
++                "mania" => Math.Clamp(difficulty.CircleSize, 1, MAX_MANIA_KEY_COUNT),
++                _ => Math.Clamp(difficulty.CircleSize, 0, 10)
++            };
+ 
+             difficulty.OverallDifficulty = Math.Clamp(difficulty.OverallDifficulty, 0, 10);
+             difficulty.ApproachRate = Math.Clamp(difficulty.ApproachRate, 0, 10);
+@@ -275,7 +277,7 @@ private void handleGeneral(string line)
+                     break;
+ 
+                 case @"Mode":
+-                    beatmap.BeatmapInfo.Ruleset = RulesetStore?.GetRuleset(Parsing.ParseInt(pair.Value)) ?? throw new ArgumentException("Ruleset is not available locally.");
++                    beatmap.BeatmapInfo.Ruleset = (pair.Value == "piano" ? RulesetStore?.GetRuleset("piano") : RulesetStore?.GetRuleset(Parsing.ParseInt(pair.Value))) ?? throw new ArgumentException("Ruleset is not available locally.");
+                     break;
+ 
+                 case @"LetterboxInBreaks":
+diff --git a/osu.Game/Beatmaps/Formats/LegacyBeatmapEncoder.cs b/osu.Game/Beatmaps/Formats/LegacyBeatmapEncoder.cs
+index a8b8329128c606dc3d76e0ef3633ecdda3ac9536..341b71edf6b993a49c4410f0d0968c9a926f074e 100644
+--- a/osu.Game/Beatmaps/Formats/LegacyBeatmapEncoder.cs
++++ b/osu.Game/Beatmaps/Formats/LegacyBeatmapEncoder.cs
+@@ -46,7 +46,8 @@ public LegacyBeatmapEncoder(IBeatmap beatmap, ISkin? skin, Storyboard? storyboar
+             if (storyboard != null)
+                 storyboardEncoder = new LegacyStoryboardEncoder(storyboard);
+ 
+-            onlineRulesetID = beatmap.BeatmapInfo.Ruleset.OnlineID;
++            // Piano uses the mania object representation with its own persisted ruleset name.
++            onlineRulesetID = beatmap.BeatmapInfo.Ruleset.ShortName == "piano" ? 3 : beatmap.BeatmapInfo.Ruleset.OnlineID;
+ 
+             if (onlineRulesetID < 0 || onlineRulesetID > 3)
+                 throw new ArgumentException("Only beatmaps in the osu, taiko, catch, or mania rulesets can be encoded to the legacy beatmap format.", nameof(beatmap));
+@@ -54,7 +55,9 @@ public LegacyBeatmapEncoder(IBeatmap beatmap, ISkin? skin, Storyboard? storyboar
+ 
+         public void Encode(TextWriter writer)
+         {
+-            writer.WriteLine($"osu file format v{FIRST_LAZER_VERSION}");
++            writer.WriteLine(beatmap.BeatmapInfo.Ruleset.ShortName == "piano"
++                ? FormattableString.Invariant($"osu!piano v1 columns={beatmap.Difficulty.CircleSize:0}")
++                : $"osu file format v{FIRST_LAZER_VERSION}");
+ 
+             writer.WriteLine();
+             handleGeneral(writer);
+@@ -93,6 +96,8 @@ private void handleGeneral(TextWriter writer)
+                 $"SampleSet: {toLegacySampleBank(((beatmap.ControlPointInfo as LegacyControlPointInfo)?.SamplePoints.FirstOrDefault() ?? SampleControlPoint.DEFAULT).SampleBank)}"));
+             writer.WriteLine(FormattableString.Invariant($"StackLeniency: {beatmap.StackLeniency}"));
+             writer.WriteLine(FormattableString.Invariant($"Mode: {onlineRulesetID}"));
++            if (beatmap.BeatmapInfo.Ruleset.ShortName == "piano" && beatmap.PianoSound is string sound)
++                writer.WriteLine($"PianoSound: {sound}");
+             writer.WriteLine(FormattableString.Invariant($"LetterboxInBreaks: {(beatmap.LetterboxInBreaks ? '1' : '0')}"));
+             // if (beatmap.BeatmapInfo.UseSkinSprites)
+             //     writer.WriteLine(@"UseSkinSprites: 1");
+diff --git a/osu.Game/Beatmaps/IBeatmap.cs b/osu.Game/Beatmaps/IBeatmap.cs
+index 4be8d1fda54582f29365b91ebdd935991ce0d050..16cb364696a8192d16ac6d0def5ab62035f66a5b 100644
+--- a/osu.Game/Beatmaps/IBeatmap.cs
++++ b/osu.Game/Beatmaps/IBeatmap.cs
+@@ -68,6 +68,8 @@ public interface IBeatmap
+ 
+         float StackLeniency { get; internal set; }
+ 
++        string? PianoSound => null;
++
+         bool SpecialStyle { get; internal set; }
+ 
+         bool LetterboxInBreaks { get; internal set; }
+diff --git a/osu.Game/Beatmaps/WorkingBeatmap.cs b/osu.Game/Beatmaps/WorkingBeatmap.cs
+index 21fbbf5904ce4868ae78ad3faa4c63f0f8c91043..9ace18602da5d5b0bdf0141067bbbc414627c0be 100644
+--- a/osu.Game/Beatmaps/WorkingBeatmap.cs
++++ b/osu.Game/Beatmaps/WorkingBeatmap.cs
+@@ -258,6 +258,8 @@ private Task<IBeatmap> loadBeatmapAsync()
+ 
+         #region Playable beatmap
+ 
++        public IBeatmap GetBeatmapForEditing() => GetPlayableBeatmap(BeatmapInfo.Ruleset, BeatmapInfo.Ruleset.CreateInstance().EditorConversionMods);
++
+         public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods = null)
+         {
+             try
+diff --git a/osu.Game/Graphics/OsuColour.cs b/osu.Game/Graphics/OsuColour.cs
+index 5dd6dc0c539c35c8a623b52874a959989c7fc1a3..dae3cd23414dcad0dfc414e094b10cf1f397a955 100644
+--- a/osu.Game/Graphics/OsuColour.cs
++++ b/osu.Game/Graphics/OsuColour.cs
+@@ -205,6 +205,9 @@ public Color4 ForModType(ModType modType)
+                 case ModType.Conversion:
+                     return Purple1;
+ 
++                case ModType.Training:
++                    return Blue1;
++
+                 case ModType.Fun:
+                     return Pink1;
+ 
+diff --git a/osu.Game/IFolderDropTarget.cs b/osu.Game/IFolderDropTarget.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dfe9fde55b0e409e0bd42fc11095454113faea2
+--- /dev/null
++++ b/osu.Game/IFolderDropTarget.cs
+@@ -0,0 +1,10 @@
++// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
++// See the LICENCE file in the repository root for full licence text.
++
++namespace osu.Game
++{
++    public interface IFolderDropTarget
++    {
++        bool HandleFolderDrop(string path);
++    }
++}
+diff --git a/osu.Game/Online/Chat/NowPlayingCommand.cs b/osu.Game/Online/Chat/NowPlayingCommand.cs
+index 43452a768cf82c42a61d758674b964b5515f3d66..54ec6209b474d06ae7e80122c8a817432c0f3c13 100644
+--- a/osu.Game/Online/Chat/NowPlayingCommand.cs
++++ b/osu.Game/Online/Chat/NowPlayingCommand.cs
+@@ -102,7 +102,14 @@ string getRulesetPart()
+             {
+                 if (userActivity.Value is not UserActivity.InGame) return string.Empty;
+ 
+-                return $"<{currentRuleset.Value.Name}>";
++                var ruleset = currentRuleset.Value;
++                if (ruleset.ShortName == "piano")
++                {
++                    int keys = ruleset.CreateInstance().GetVariantForBeatmap(currentBeatmap.Value.BeatmapInfo, selectedMods.Value);
++                    return $"<{ruleset.Name}> |{keys}K|";
++                }
++
++                return $"<{ruleset.Name}>";
+             }
+ 
+             string getModPart()
+diff --git a/osu.Game/OsuGame.cs b/osu.Game/OsuGame.cs
+index 08b4b8a100304d80ff0ee838092014561c935ffe..c3e3e7af29376bd9e19fb46e33e8d625de8cec1a 100644
+--- a/osu.Game/OsuGame.cs
++++ b/osu.Game/OsuGame.cs
+@@ -348,7 +348,7 @@ public void CloseAllOverlays(bool hideToolbar = true)
+ 
+         protected override UserInputManager CreateUserInputManager()
+         {
+-            var userInputManager = base.CreateUserInputManager();
++            userInputManager = base.CreateUserInputManager();
+             (userInputManager as OsuUserInputManager)?.PlayingState.BindTo(UserPlayingState);
+             return userInputManager;
+         }
+@@ -358,6 +358,8 @@ protected override UserInputManager CreateUserInputManager()
+         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent) =>
+             Dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+ 
++        private UserInputManager userInputManager;
++
+         private readonly List<string> dragDropFiles = new List<string>();
+         private ScheduledDelegate dragDropImportSchedule;
+ 
+@@ -408,7 +410,12 @@ void handlePendingDragDropImports()
+                     string[] paths = dragDropFiles.ToArray();
+                     dragDropFiles.Clear();
+ 
+-                    Task.Factory.StartNew(() => Import(paths), TaskCreationOptions.LongRunning);
++                    var dropTarget = userInputManager?.HoveredDrawables.OfType<IFolderDropTarget>().FirstOrDefault();
++                    if (dropTarget != null)
++                        paths = paths.Where(path => !Directory.Exists(path) || !dropTarget.HandleFolderDrop(path)).ToArray();
++
++                    if (paths.Length > 0)
++                        Task.Factory.StartNew(() => Import(paths), TaskCreationOptions.LongRunning);
+                 }
+             }
+         }
+diff --git a/osu.Game/Overlays/Mods/ModSelectOverlay.cs b/osu.Game/Overlays/Mods/ModSelectOverlay.cs
+index df6000920f2f45017bad160c742069b64bb79180..3644961bf67852954e060e6ce5daaf4cf1dd038a 100644
+--- a/osu.Game/Overlays/Mods/ModSelectOverlay.cs
++++ b/osu.Game/Overlays/Mods/ModSelectOverlay.cs
+@@ -331,6 +331,7 @@ private IEnumerable<ColumnDimContainer> createColumns()
+             yield return createModColumnContent(ModType.DifficultyIncrease);
+             yield return createModColumnContent(ModType.Automation);
+             yield return createModColumnContent(ModType.Conversion);
++            yield return createModColumnContent(ModType.Training);
+             yield return createModColumnContent(ModType.Fun);
+         }
+ 
+diff --git a/osu.Game/Overlays/Settings/Sections/Input/RulesetBindingsSection.cs b/osu.Game/Overlays/Settings/Sections/Input/RulesetBindingsSection.cs
+index 83fa01f16bcfb41fd705744588cd55a5ffc288c2..202cf9cd0ca037f5a4b95b373d2f1f97cfe952fc 100644
+--- a/osu.Game/Overlays/Settings/Sections/Input/RulesetBindingsSection.cs
++++ b/osu.Game/Overlays/Settings/Sections/Input/RulesetBindingsSection.cs
+@@ -27,6 +27,12 @@ private void load()
+         {
+             var r = ruleset.CreateInstance();
+ 
++            if (r.CreateKeyBindingSettings() is SettingsSubsection profiles)
++            {
++                Add(profiles);
++                return;
++            }
++
+             foreach (int variant in r.GameplayVariants)
+                 Add(new VariantBindingsSubsection(ruleset, variant));
+         }
+diff --git a/osu.Game/Rulesets/Mods/ModType.cs b/osu.Game/Rulesets/Mods/ModType.cs
+index e3c82e42f5eb2081c65b483c01ef2bf3f4fad762..60040b246ae57e8cfd6dd58ff0a1587fda62db8c 100644
+--- a/osu.Game/Rulesets/Mods/ModType.cs
++++ b/osu.Game/Rulesets/Mods/ModType.cs
+@@ -10,6 +10,7 @@ public enum ModType
+         Conversion,
+         Automation,
+         Fun,
+-        System
++        System,
++        Training
+     }
+ }
+diff --git a/osu.Game/Rulesets/Ruleset.cs b/osu.Game/Rulesets/Ruleset.cs
+index 3ff18386ef0d64eeda2be2e09b989d3c7a7659a9..e470597b93be16eedcbe09bfb9741ed56a7fabf3 100644
+--- a/osu.Game/Rulesets/Ruleset.cs
++++ b/osu.Game/Rulesets/Ruleset.cs
+@@ -296,6 +296,9 @@ protected Ruleset()
+ 
+         public virtual RulesetSettingsSubsection? CreateSettings() => null;
+ 
++        /// <summary>Optional profile editor for the ruleset’s key bindings screen.</summary>
++        public virtual SettingsSubsection? CreateKeyBindingSettings() => null;
++
+         /// <summary>
+         /// Creates the <see cref="IRulesetConfigManager"/> for this <see cref="Ruleset"/>.
+         /// </summary>
+@@ -495,5 +498,8 @@ public virtual IEnumerable<RulesetBeatmapAttribute> GetBeatmapAttributesForDispl
+         /// Can be overridden to avoid showing scroll speed changes in the editor.
+         /// </summary>
+         public virtual bool EditorShowScrollSpeed => true;
++
++        /// <summary>Conversion adjustments needed to edit notes in their original chart coordinates.</summary>
++        public virtual IReadOnlyList<Mod> EditorConversionMods => [];
+     }
+ }
+diff --git a/osu.Game/Screens/Edit/Editor.cs b/osu.Game/Screens/Edit/Editor.cs
+index 353585a538f8480b3794aeb54230059dd0fe5560..8338be37e9ed4e6271d4b8d5a2b4b1fb00c6813a 100644
+--- a/osu.Game/Screens/Edit/Editor.cs
++++ b/osu.Game/Screens/Edit/Editor.cs
+@@ -271,7 +271,7 @@ private void load(OsuConfigManager config)
+ 
+             try
+             {
+-                playableBeatmap = loadableBeatmap.GetPlayableBeatmap(loadableBeatmap.BeatmapInfo.Ruleset);
++                playableBeatmap = loadableBeatmap.GetBeatmapForEditing();
+ 
+                 // clone these locally for now to avoid incurring overhead on GetPlayableBeatmap usages.
+                 // eventually we will want to improve how/where this is done as there are issues with *not* cloning it in all cases.
+@@ -302,7 +302,7 @@ private void load(OsuConfigManager config)
+ 
+             editorBeatmap.UpdateInProgress.BindValueChanged(_ => updateSampleDisabledState());
+ 
+-            canSave = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance() is ILegacyRuleset;
++            canSave = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance() is ILegacyRuleset || editorBeatmap.BeatmapInfo.Ruleset.ShortName == "piano";
+ 
+             if (canSave)
+             {
+@@ -1079,7 +1079,7 @@ private void confirmSyncTimingAttributes()
+                     try
+                     {
+                         var targetWorking = beatmapManager.GetWorkingBeatmap(beatmapInfo);
+-                        var playable = targetWorking.GetPlayableBeatmap(beatmapInfo.Ruleset);
++                        var playable = targetWorking.GetBeatmapForEditing();
+ 
+                         if (syncBookmarks)
+                             playable.Bookmarks = sourceBookmarks;
+@@ -1557,7 +1557,8 @@ protected internal void CreateNewDifficulty(RulesetInfo rulesetInfo)
+                 return;
+             }
+ 
+-            if (!rulesetInfo.Equals(editorBeatmap.BeatmapInfo.Ruleset))
++            if (!rulesetInfo.Equals(editorBeatmap.BeatmapInfo.Ruleset)
++                && !(rulesetInfo.ShortName == "piano" && editorBeatmap.BeatmapInfo.Ruleset.ShortName == "mania"))
+             {
+                 switchToNewDifficulty(rulesetInfo, false);
+                 return;
+diff --git a/osu.Game/Screens/Edit/EditorBeatmap.cs b/osu.Game/Screens/Edit/EditorBeatmap.cs
+index 58f1198fdfa1902621a7ad231d6e3d9fc69cbb67..9c2338a732d09445f0f99e8f374acb878a39daaa 100644
+--- a/osu.Game/Screens/Edit/EditorBeatmap.cs
++++ b/osu.Game/Screens/Edit/EditorBeatmap.cs
+@@ -232,6 +232,8 @@ public float StackLeniency
+             set => PlayableBeatmap.StackLeniency = value;
+         }
+ 
++        public string PianoSound => PlayableBeatmap.PianoSound;
++
+         public bool SpecialStyle
+         {
+             get => PlayableBeatmap.SpecialStyle;
+diff --git a/osu.Game/Screens/Edit/EditorLoader.cs b/osu.Game/Screens/Edit/EditorLoader.cs
+index 7c6ee10840eb41c488522ebf02ae9299888aac6b..fbd622613d98c6cef82938c490e47eeda79c6b88 100644
+--- a/osu.Game/Screens/Edit/EditorLoader.cs
++++ b/osu.Game/Screens/Edit/EditorLoader.cs
+@@ -97,7 +97,7 @@ public void ScheduleSwitchToNewDifficulty(BeatmapInfo referenceBeatmapInfo, Rule
+                     var referenceWorkingBeatmap = beatmapManager.GetWorkingBeatmap(referenceBeatmapInfo);
+ 
+                     return createCopy
+-                        ? beatmapManager.CopyExistingDifficulty(targetBeatmapSet, referenceWorkingBeatmap)
++                        ? beatmapManager.CopyExistingDifficulty(targetBeatmapSet, referenceWorkingBeatmap, rulesetInfo)
+                         : beatmapManager.CreateNewDifficulty(targetBeatmapSet, referenceWorkingBeatmap, rulesetInfo);
+                 }
+                 catch (Exception ex)
+diff --git a/osu.Game/Screens/Edit/LegacyEditorBeatmapPatcher.cs b/osu.Game/Screens/Edit/LegacyEditorBeatmapPatcher.cs
+index 06f2279ce0c88460e29d70da68e1f4bab1f5eeb9..8c12f1bac1ae385682c1ab5ca724b5938eac9413 100644
+--- a/osu.Game/Screens/Edit/LegacyEditorBeatmapPatcher.cs
++++ b/osu.Game/Screens/Edit/LegacyEditorBeatmapPatcher.cs
+@@ -239,7 +239,7 @@ private IBeatmap readBeatmap(byte[] state)
+             {
+                 var decoded = Decoder.GetDecoder<Beatmap>(reader).Decode(reader);
+                 decoded.BeatmapInfo.Ruleset = editorBeatmap.BeatmapInfo.Ruleset;
+-                return new PassThroughWorkingBeatmap(decoded).GetPlayableBeatmap(editorBeatmap.BeatmapInfo.Ruleset);
++                return new PassThroughWorkingBeatmap(decoded).GetBeatmapForEditing();
+             }
+         }
+ 
+diff --git a/osu.Game/Screens/Edit/Setup/DifficultySection.cs b/osu.Game/Screens/Edit/Setup/DifficultySection.cs
+index d0fc9cc3e1c506367d22f0cbb11d5fa1562be86c..1d56bbd1fdad7cc565ed8c0aaa28204e8d4adaa4 100644
+--- a/osu.Game/Screens/Edit/Setup/DifficultySection.cs
++++ b/osu.Game/Screens/Edit/Setup/DifficultySection.cs
+@@ -15,6 +15,8 @@ namespace osu.Game.Screens.Edit.Setup
+ {
+     public partial class DifficultySection : SetupSection
+     {
++        protected virtual bool ShowCircleSize => true;
++
+         private FormSliderBar<float> circleSizeSlider { get; set; } = null!;
+         private FormSliderBar<float> healthDrainSlider { get; set; } = null!;
+         private FormSliderBar<float> approachRateSlider { get; set; } = null!;
+@@ -31,6 +33,7 @@ private void load()
+             {
+                 circleSizeSlider = new FormSliderBar<float>
+                 {
++                    Alpha = ShowCircleSize ? 1 : 0,
+                     Caption = BeatmapsetsStrings.ShowStatsCs,
+                     HintText = EditorSetupStrings.CircleSizeDescription,
+                     Current = new BindableFloat(Beatmap.Difficulty.CircleSize)
+@@ -127,7 +130,8 @@ private void updateValues()
+         {
+             // for now, update these on commit rather than making BeatmapMetadata bindables.
+             // after switching database engines we can reconsider if switching to bindables is a good direction.
+-            Beatmap.Difficulty.CircleSize = circleSizeSlider.Current.Value;
++            if (ShowCircleSize)
++                Beatmap.Difficulty.CircleSize = circleSizeSlider.Current.Value;
+             Beatmap.Difficulty.DrainRate = healthDrainSlider.Current.Value;
+             Beatmap.Difficulty.ApproachRate = approachRateSlider.Current.Value;
+             Beatmap.Difficulty.OverallDifficulty = overallDifficultySlider.Current.Value;
+diff --git a/osu.Game/Screens/Edit/Setup/MetadataSection.cs b/osu.Game/Screens/Edit/Setup/MetadataSection.cs
+index f533c0c821d6e8cd9cbefe05c8cc8a690c129742..e15608e4c9e95ff7f67b07d6a26e2e4ad203bd4d 100644
+--- a/osu.Game/Screens/Edit/Setup/MetadataSection.cs
++++ b/osu.Game/Screens/Edit/Setup/MetadataSection.cs
+@@ -102,7 +102,7 @@ private void syncMetadataToAllOtherDifficulties()
+                 try
+                 {
+                     var targetWorking = beatmaps.GetWorkingBeatmap(b);
+-                    beatmaps.Save(b, targetWorking.GetPlayableBeatmap(b.Ruleset), targetWorking.GetSkin(), targetWorking.Storyboard);
++                    beatmaps.Save(b, targetWorking.GetBeatmapForEditing(), targetWorking.GetSkin(), targetWorking.Storyboard);
+                 }
+                 catch (Exception e)
+                 {
+diff --git a/osu.Game/Screens/Edit/Setup/ResourcesSection.cs b/osu.Game/Screens/Edit/Setup/ResourcesSection.cs
+index 79bf0715880fb4f881eec0c28b5555e482539137..1054f5c5410e6e2c68c997d684a2e6f909f0b1e7 100644
+--- a/osu.Game/Screens/Edit/Setup/ResourcesSection.cs
++++ b/osu.Game/Screens/Edit/Setup/ResourcesSection.cs
+@@ -280,7 +280,7 @@ public bool ChangeAudioTrack(FileInfo source, bool applyToAllDifficulties)
+                     // this is not a cheap operation and should be reconsidered in the future.
+                     var beatmapWorking = beatmaps.GetWorkingBeatmap(b);
+                     writeNewFilenameTo(beatmapWorking, newFilename);
+-                    beatmaps.Save(b, beatmapWorking.GetPlayableBeatmap(b.Ruleset), beatmapWorking.GetSkin(), beatmapWorking.Storyboard);
++                    beatmaps.Save(b, beatmapWorking.GetBeatmapForEditing(), beatmapWorking.GetSkin(), beatmapWorking.Storyboard);
+                 }
+             }
+ 
+diff --git a/osu.Game/Screens/Select/BeatmapCarousel.cs b/osu.Game/Screens/Select/BeatmapCarousel.cs
+index 7fb8883dbcb402bb9c8106903e9e6c85c00690f5..766bc5b75703f998f76e4a4fe85ccb0a23b66423 100644
+--- a/osu.Game/Screens/Select/BeatmapCarousel.cs
++++ b/osu.Game/Screens/Select/BeatmapCarousel.cs
+@@ -92,6 +92,9 @@ protected override float GetSpacingBetweenPanels(CarouselItem top, CarouselItem
+             return -SPACING;
+         }
+ 
++        [Resolved]
++        private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
++
+         public BeatmapCarousel()
+         {
+             DebounceDelay = 100;
+@@ -102,7 +105,10 @@ public BeatmapCarousel()
+ 
+             Filters = new ICarouselFilter[]
+             {
+-                new BeatmapCarouselFilterMatching(() => Criteria!),
++                new BeatmapCarouselFilterMatching(() => Criteria!)
++                {
++                    GetDifficulty = (map, criteria, token) => difficultyCache.GetDifficultyAsync(map, criteria.Ruleset, criteria.Mods, token)
++                },
+                 new BeatmapCarouselFilterSorting(() => Criteria!),
+                 grouping = new BeatmapCarouselFilterGrouping
+                 {
+diff --git a/osu.Game/Screens/Select/BeatmapCarouselFilterGrouping.cs b/osu.Game/Screens/Select/BeatmapCarouselFilterGrouping.cs
+index aaca52e2974915d6603befef49c0fcf3ba9f51ce..3fbadde88cd7a561557b35005393f1163f60ce4c 100644
+--- a/osu.Game/Screens/Select/BeatmapCarouselFilterGrouping.cs
++++ b/osu.Game/Screens/Select/BeatmapCarouselFilterGrouping.cs
+@@ -173,6 +173,14 @@ private List<GroupMapping> getGroups(List<CarouselItem> items, FilterCriteria cr
+                 case GroupMode.None:
+                     return new List<GroupMapping> { new GroupMapping(null, items) };
+ 
++                case GroupMode.PianoOrigin:
++                    return getGroupsBy(b => b.Ruleset.ShortName switch
++                    {
++                        "piano" => new GroupDefinition(0, "Native osu!piano").Yield(),
++                        "mania" => new GroupDefinition(1, "osu!mania converts").Yield(),
++                        _ => new GroupDefinition(2, "osu! converts").Yield()
++                    }, items);
++
+                 case GroupMode.Artist:
+                     return getGroupsBy(b => defineGroupAlphabetically(b.BeatmapSet!.Metadata.Artist), items);
+ 
+diff --git a/osu.Game/Screens/Select/BeatmapCarouselFilterMatching.cs b/osu.Game/Screens/Select/BeatmapCarouselFilterMatching.cs
+index 5011166bb149d1f26e7de58cbc7267e6080787c0..a73b9f288bf8d68b282bf280d8827158dc22e40f 100644
+--- a/osu.Game/Screens/Select/BeatmapCarouselFilterMatching.cs
++++ b/osu.Game/Screens/Select/BeatmapCarouselFilterMatching.cs
+@@ -16,6 +16,8 @@ public class BeatmapCarouselFilterMatching : ICarouselFilter
+     {
+         private readonly Func<FilterCriteria> getCriteria;
+ 
++        public Func<BeatmapInfo, FilterCriteria, CancellationToken, Task<StarDifficulty?>>? GetDifficulty { private get; init; }
++
+         public int BeatmapItemsCount { get; private set; }
+ 
+         public BeatmapCarouselFilterMatching(Func<FilterCriteria> getCriteria)
+@@ -23,35 +25,41 @@ public BeatmapCarouselFilterMatching(Func<FilterCriteria> getCriteria)
+             this.getCriteria = getCriteria;
+         }
+ 
+-        public async Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken) => await Task.Run(() =>
++        public async Task<List<CarouselItem>> Run(IEnumerable<CarouselItem> items, CancellationToken cancellationToken) => await Task.Run(async () =>
+         {
+             var criteria = getCriteria();
+-
+-            return matchItems(items, criteria).ToList();
+-        }, cancellationToken).ConfigureAwait(false);
+-
+-        private IEnumerable<CarouselItem> matchItems(IEnumerable<CarouselItem> items, FilterCriteria criteria)
+-        {
+-            int countMatching = 0;
+-
++            var matches = new List<CarouselItem>();
++            bool pianoStars = criteria.Ruleset?.ShortName == "piano" && criteria.SelectedBeatmapSet == null &&
++                              (criteria.StarDifficulty.HasFilter || criteria.UserStarDifficulty.HasFilter) && GetDifficulty != null;
+             foreach (var item in items)
+             {
++                cancellationToken.ThrowIfCancellationRequested();
+                 var beatmap = (BeatmapInfo)item.Model;
+-
+-                if (beatmap.Hidden)
++                if (beatmap.Hidden || !checkCriteriaMatch(beatmap, criteria, pianoStars))
+                     continue;
+ 
+-                if (!CheckCriteriaMatch(beatmap, criteria))
+-                    continue;
++                if (pianoStars)
++                {
++                    var difficulty = await GetDifficulty!(beatmap, criteria, cancellationToken).ConfigureAwait(false);
++                    if (difficulty == null || !matchesStars(criteria, difficulty.Value.Stars, true))
++                        continue;
++                }
+ 
+-                countMatching++;
+-                yield return item;
++                matches.Add(item);
+             }
+ 
+-            BeatmapItemsCount = countMatching;
+-        }
++            cancellationToken.ThrowIfCancellationRequested();
++            BeatmapItemsCount = matches.Count;
++            return matches;
++        }, cancellationToken).ConfigureAwait(false);
+ 
+-        public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criteria)
++        private static bool matchesStars(FilterCriteria criteria, double stars, bool displayed = false) =>
++            (!criteria.StarDifficulty.HasFilter || criteria.StarDifficulty.IsInRange(stars.FloorToDecimalDigits(2))) &&
++            (!criteria.UserStarDifficulty.HasFilter || criteria.UserStarDifficulty.IsInRange(displayed ? stars.FloorToDecimalDigits(2) : stars));
++
++        public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criteria) => checkCriteriaMatch(beatmap, criteria, false);
++
++        private static bool checkCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criteria, bool deferStars)
+         {
+             bool match = criteria.Ruleset == null || beatmap.AllowGameplayWithRuleset(criteria.Ruleset!, criteria.AllowConvertedBeatmaps);
+ 
+@@ -78,7 +86,7 @@ public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criter
+ 
+             if (!match) return false;
+ 
+-            match &= !criteria.StarDifficulty.HasFilter || criteria.StarDifficulty.IsInRange(beatmap.StarRating.FloorToDecimalDigits(2));
++            match &= deferStars || matchesStars(criteria, beatmap.StarRating);
+             match &= !criteria.ApproachRate.HasFilter || criteria.ApproachRate.IsInRange(beatmap.Difficulty.ApproachRate);
+             match &= !criteria.DrainRate.HasFilter || criteria.DrainRate.IsInRange(beatmap.Difficulty.DrainRate);
+             match &= !criteria.CircleSize.HasFilter || criteria.CircleSize.IsInRange(beatmap.Difficulty.CircleSize);
+@@ -140,8 +148,6 @@ public static bool CheckCriteriaMatch(BeatmapInfo beatmap, FilterCriteria criter
+                 }
+             }
+ 
+-            match &= !criteria.UserStarDifficulty.HasFilter || criteria.UserStarDifficulty.IsInRange(beatmap.StarRating);
+-
+             if (!match) return false;
+ 
+             match &= criteria.CollectionBeatmapMD5Hashes?.Contains(beatmap.MD5Hash) ?? true;
+diff --git a/osu.Game/Screens/Select/Filter/GroupMode.cs b/osu.Game/Screens/Select/Filter/GroupMode.cs
+index c997be7c32219bc2c81f981c1989c10c877bbbab..81be4c4febf67f02be3e877ed2dbccd5bbe27f8f 100644
+--- a/osu.Game/Screens/Select/Filter/GroupMode.cs
++++ b/osu.Game/Screens/Select/Filter/GroupMode.cs
+@@ -58,5 +58,7 @@ public enum GroupMode
+ 
+         // purposefully unlocalised - `Ruleset.VariantDescription` is the intended localisation insertion point
+         Variant,
++
++        PianoOrigin,
+     }
+ }
+diff --git a/osu.Game/Screens/Select/FilterControl.cs b/osu.Game/Screens/Select/FilterControl.cs
+index a8202987deb3dd4f1a010f0e868555f814012bb5..13a909dff19856e498428b9ce48c5994fb7f423c 100644
+--- a/osu.Game/Screens/Select/FilterControl.cs
++++ b/osu.Game/Screens/Select/FilterControl.cs
+@@ -461,11 +461,20 @@ private void updateAvailableItems()
+                             items.Add(new GroupModeDropdownItem(item, item.GetLocalisableDescription()));
+                             break;
+ 
++                        case GroupMode.PianoOrigin:
++                            if (rulesetInstance.ShortName == "piano")
++                                items.Add(new GroupModeDropdownItem(item, "Piano map origin"));
++                            break;
++
+                         case GroupMode.Variant:
+                             if (rulesetInstance.GameplayVariants.Count() <= 1)
+                                 break;
+ 
+-                            items.Add(new GroupModeDropdownItem(GroupMode.Variant, rulesetInstance.VariantDescription));
++                            var variant = new GroupModeDropdownItem(GroupMode.Variant, rulesetInstance.VariantDescription);
++                            if (rulesetInstance.ShortName == "piano")
++                                items.Insert(1, variant);
++                            else
++                                items.Add(variant);
+                             break;
+                     }
+                 }
+@@ -497,7 +506,7 @@ private void currentChanged(ValueChangedEvent<GroupModeDropdownItem> current)
+                 // However, for better user experience, don't write the new value out to config in this scenario
+                 // so that the variant grouping is re-engaged on switching to a ruleset that has variant support
+                 // (this also persists across game restarts).
+-                if (current.OldValue.Value == GroupMode.Variant && Items.All(i => i.Value != GroupMode.Variant))
++                if (current.OldValue.Value is GroupMode.Variant or GroupMode.PianoOrigin && Items.All(i => i.Value != current.OldValue.Value))
+                     return;
+ 
+                 synchronisingBindables = true;
+diff --git a/osu.sln b/osu.sln
+index 63da18c23ee6b6d545b982f4a91dd9909bed27d8..1786296e6cfd0d7093e25d8a9507609aa0aa8fe9 100644
+--- a/osu.sln
++++ b/osu.sln
+@@ -13,6 +13,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Rulesets.Taiko", "
+ EndProject
+ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Rulesets.Mania", "osu.Game.Rulesets.Mania\osu.Game.Rulesets.Mania.csproj", "{48F4582B-7687-4621-9CBE-5C24197CB536}"
+ EndProject
++Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Rulesets.Piano", "osu.Game.Rulesets.Piano\osu.Game.Rulesets.Piano.csproj", "{CEC6F609-4680-4BA8-9102-6F381DC9C91A}"
++EndProject
++Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Rulesets.Piano.Standalone", "osu.Game.Rulesets.Piano.Standalone\osu.Game.Rulesets.Piano.Standalone.csproj", "{746D36A0-F56C-4B1A-B407-6F6DD67E47F1}"
++EndProject
+ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Game.Tests", "osu.Game.Tests\osu.Game.Tests.csproj", "{54377672-20B1-40AF-8087-5CF73BF3953A}"
+ EndProject
+ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "osu.Desktop", "osu.Desktop\osu.Desktop.csproj", "{419659FD-72EA-4678-9EB8-B22A746CED70}"
+@@ -123,9 +127,17 @@ Global
+ 		{F167E17A-7DE6-4AF5-B920-A5112296C695}.Release|Any CPU.ActiveCfg = Release|Any CPU
+ 		{F167E17A-7DE6-4AF5-B920-A5112296C695}.Release|Any CPU.Build.0 = Release|Any CPU
+ 		{48F4582B-7687-4621-9CBE-5C24197CB536}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{CEC6F609-4680-4BA8-9102-6F381DC9C91A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{746D36A0-F56C-4B1A-B407-6F6DD67E47F1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+ 		{48F4582B-7687-4621-9CBE-5C24197CB536}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{CEC6F609-4680-4BA8-9102-6F381DC9C91A}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{746D36A0-F56C-4B1A-B407-6F6DD67E47F1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+ 		{48F4582B-7687-4621-9CBE-5C24197CB536}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{CEC6F609-4680-4BA8-9102-6F381DC9C91A}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{746D36A0-F56C-4B1A-B407-6F6DD67E47F1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+ 		{48F4582B-7687-4621-9CBE-5C24197CB536}.Release|Any CPU.Build.0 = Release|Any CPU
++		{CEC6F609-4680-4BA8-9102-6F381DC9C91A}.Release|Any CPU.Build.0 = Release|Any CPU
++		{746D36A0-F56C-4B1A-B407-6F6DD67E47F1}.Release|Any CPU.Build.0 = Release|Any CPU
+ 		{54377672-20B1-40AF-8087-5CF73BF3953A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+ 		{54377672-20B1-40AF-8087-5CF73BF3953A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+ 		{54377672-20B1-40AF-8087-5CF73BF3953A}.Release|Any CPU.ActiveCfg = Release|Any CPU

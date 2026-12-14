@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PathMap Condition="'$(PathMap)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))=/_</PathMap>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../server/client-version.txt').Trim())</Version>
+    <Description>osu!piano, a configurable 1–88 key piano ruleset.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../osu.Game.Rulesets.Mania/osu.Game.Rulesets.Mania.csproj" />
+    <ProjectReference Include="../osu.Game.Rulesets.Piano.Standalone/osu.Game.Rulesets.Piano.Standalone.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <EmbeddedResource Remove="Resources/Import/LegacyMusicXml.tsv" Condition="'$(IncludeLegacyMusicXml)' != 'true'" />
+  </ItemGroup>
+</Project>
