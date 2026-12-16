@@ -27,7 +27,7 @@ namespace osu.Game.Rulesets.Piano;
 
 internal partial class PianoSongBrowser : FillFlowContainer
 {
-    private sealed record Pack(string Title, int[] Keys, string[] Songs, long Size, string Download, Chart[]? Charts);
+    private sealed record Pack(string Title, int[] Keys, string[] Songs, long Size, string Download, Chart[]? Charts, string? Sha256);
     private sealed record Chart(string Revision, string Title, string Artist, string Source, string Difficulty, int Keys);
     private readonly record struct ChartName(string Title, string Artist, string Source, string Difficulty, int Keys);
 
@@ -217,6 +217,11 @@ internal partial class PianoSongBrowser : FillFlowContainer
         string message;
         try
         {
+            if (pack.Sha256 == null || !Regex.IsMatch(pack.Sha256, @"\A[0-9a-fA-F]{64}\z"))
+                throw new InvalidDataException("Missing pack checksum. Refresh the song list or update the server.");
+            if (pack.Size > PianoDownload.MaxBytes)
+                throw new InvalidDataException("This song pack exceeds the 1 GiB download limit.");
+
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(20));
             using var request = new HttpRequestMessage(HttpMethod.Get, pack.Download);
@@ -254,7 +259,7 @@ internal partial class PianoSongBrowser : FillFlowContainer
                     if (flags != null)
                         imported.UnionWith(set.PerformRead(s => s.Beatmaps.Select(b => b.Hash).ToArray()));
                     PianoImport.NotifyImported(beatmaps, game, set);
-                }).ConfigureAwait(false)}";
+                }, downloadHash: pack.Sha256).ConfigureAwait(false)}";
                 if (flags != null && imported.Count > 0)
                     _ = Task.Run(() => reportDownloadedStars(pack, flags, imported));
             }

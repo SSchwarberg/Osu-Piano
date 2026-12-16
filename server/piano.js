@@ -163,10 +163,14 @@ async function read(url) {
     if (!response.ok) throw new Error("Request failed (HTTP " + response.status + ")");
     return response.json();
 }
+// The local sprite has 26 rows (first letter) and 26 columns (second letter).
 function countryFlag(code) {
-    if (!/^[A-Z]{2}$/.test(code)) return "";
-    // Unicode flag sequences use one regional indicator per letter of the country code.
-    return String.fromCodePoint(...Array.from(code, letter => 0x1F1E6 + letter.charCodeAt(0) - 65));
+    const icon = document.createElement("span");
+    icon.className = "country-flag";
+    icon.setAttribute("aria-hidden", "true");
+    const position = i => (code.charCodeAt(i) - 65) * 100 / 25;
+    icon.style.backgroundPosition = `${position(1)}% ${position(0)}%`;
+    return icon;
 }
 
 async function rankings() {
@@ -175,10 +179,11 @@ async function rankings() {
     const page = Number(params.get("page") || 1);
     try {
         const result = await read("/v1/rankings?" + params);
-        const names = new Intl.DisplayNames(["en"], {type:"region"});
+        const names = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], {type:"region"}) : null;
         const selectedCountry = (params.get("country") || "").toUpperCase();
         for (const country of new Set([...result.countries, selectedCountry].filter(Boolean))) {
-            byId("country").add(new Option(countryFlag(country) + " " + names.of(country), country));
+            if (/^[A-Z]{2}$/.test(country))
+                byId("country").add(new Option(names?.of(country) || country, country));
         }
         byId("country").value = selectedCountry;
         byId("keys").value = params.get("keys") || "";
@@ -187,14 +192,10 @@ async function rankings() {
         for (const [index, entry] of result.rows.entries()) {
             byId("players").rows[index].cells[1].style.color = result.nameColors?.[entry[1]] || "";
             const country = entry[2];
-            if (!country) continue;
+            if (!/^[A-Z]{2}$/.test(country)) continue;
             const cell = byId("players").rows[index].cells[2];
-            const icon = document.createElement("span");
-            icon.className = "country-flag";
-            icon.setAttribute("aria-hidden", "true");
-            icon.textContent = countryFlag(country);
-            cell.prepend(icon);
-            cell.title = names.of(country);
+            cell.prepend(countryFlag(country));
+            cell.title = names?.of(country) || country;
         }
         byId("status").textContent = "Page " + page;
         byId("prev").disabled = page <= 1;

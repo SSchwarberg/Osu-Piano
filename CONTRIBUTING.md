@@ -109,6 +109,6 @@ Create a branch from `main`, keep the change focused and review `git diff --cach
 
 Both builds read the default version from [server/client-version.txt](server/client-version.txt). To override it for one build, add a property such as `-p:Version=1.2.3` or `-p:Version=1.2.3-beta.2`.
 
-Use a matching tag such as `v1.2.3-beta.2` and mark beta versions as prereleases. Attach `osu.Game.Rulesets.Piano.dll` as a separate release asset so the in-game updater can install it. A ZIP can also include the starter lesson for manual installation.
+Use a matching tag such as `v1.2.3-beta.2` and mark beta versions as prereleases. Attach `osu.Game.Rulesets.Piano.dll` as a separate release asset. The in-game version check links players to the stable GitHub release for manual installation.
 
 The server exposes stable release metadata at `GET /v1/releases/latest`, the newest eligible beta or stable build at `GET /v1/releases/latest?channel=beta`, and the catalog at `GET /v1/releases`.

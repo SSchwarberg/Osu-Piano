@@ -7,6 +7,7 @@ import hashlib
 from io import BytesIO
 import math
 from pathlib import Path, PureWindowsPath
+from stat import S_IFDIR, S_IFMT, S_IFREG
 import sys
 import wave
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
@@ -115,6 +116,11 @@ def build_musicxml(chart):
     return out.getvalue()
 
 
+def store_download(db, revision, package, origin):
+    db.execute("INSERT OR REPLACE INTO ranked_downloads (map,osz,origin,osz_sha256) VALUES (?,?,?,?)",
+               (revision, package, origin, hashlib.sha256(package).hexdigest()))
+
+
 def ensure_download(db, revision):
     if db.execute("SELECT 1 FROM ranked_downloads WHERE map=?", (revision,)).fetchone():
         return
@@ -125,7 +131,35 @@ def ensure_download(db, revision):
         except (ValueError, KeyError, IndexError, UnicodeError, csv.Error):
             return
         if package:
-            db.execute("INSERT INTO ranked_downloads VALUES (?,?,?)", (revision, package, "Reconstructed preview"))
+            store_download(db, revision, package, "Reconstructed preview")
+
+
+# Keep the download policy in sync with PianoDownload.cs. Local imports have their own formats.
+PACK_TYPES = frozenset(".osu .osb .wav .mp3 .ogg .flac .jpg .jpeg .png .webp .mp4 .avi .m4v .webm "
+                       ".musicxml .xml .abc .mid .midi .bmson .txt .md".split())
+
+
+def check_entries(entries):
+    if len(entries) > 10000 or sum(e.file_size for e in entries) > 1024**3:
+        raise ValueError("Package too large.")
+    paths = set()
+    for entry in entries:
+        name = entry.filename.removesuffix("/")
+        parts = name.split("/")
+        kind = S_IFMT(entry.external_attr >> 16)
+        if (asset_name(name) != name or ":" in name or any(part.endswith((" ", ".")) for part in parts)
+                or name.casefold() in paths or entry.flag_bits & 1 or kind not in (0, S_IFDIR if entry.is_dir() else S_IFREG)):
+            raise ValueError("Invalid or duplicate archive entry.")
+        paths.add(name.casefold())
+        if entry.is_dir():
+            if entry.file_size:
+                raise ValueError("Invalid directory entry.")
+            continue
+        extension = Path(name).suffix.lower()
+        if extension not in PACK_TYPES:
+            raise ValueError("Unsupported file type in beatmap archive.")
+        if extension == ".osu" and (len(parts) != 1 or entry.file_size > 16 * 1024**2):
+            raise ValueError("Invalid chart in pack.")
 
 
 def validate_pack(path):
@@ -133,15 +167,12 @@ def validate_pack(path):
     try:
         with ZipFile(path) as source:
             entries = source.infolist()
-            if len(entries) > 10000 or sum(entry.file_size for entry in entries) > 1024**3:
-                raise ValueError("Package too large.")
+            check_entries(entries)
             files = {asset_name(e.filename) for e in entries if not e.is_dir()}
             charts = [e for e in entries if e.filename.lower().endswith(".osu")]
             if not charts:
                 raise ValueError("The pack contains no charts.")
             for entry in charts:
-                if "/" in entry.filename or entry.file_size > 16 * 1024**2:
-                    raise ValueError("Invalid chart in pack.")
                 parts = sections(source.read(entry))
                 if not (parts[""] and parts[""][0].startswith("osu!piano v1 columns=") or
                         fields(parts["[General]"]).get("Mode") == "piano"):
@@ -161,16 +192,9 @@ def install_package(db, file, selected=None, include_unranked=False):
     try:
         with ZipFile(file) as source:
             entries = source.infolist()
-            if sum(e.file_size for e in entries) > 1024**3 or len(entries) > 10000:
-                raise ValueError("Package too large.")
-            for entry in entries:
-                if entry.is_dir():
-                    continue
-                asset_name(entry.filename)
+            check_entries(entries)
             charts = [e for e in entries if e.filename.lower().endswith(".osu")]
             for entry in charts:
-                if entry.file_size > 16 * 1024**2:
-                    raise ValueError("Chart too large.")
                 chart = source.read(entry)
                 revision = hashlib.sha256(chart).hexdigest()
                 if selected and selected != revision:
@@ -191,8 +215,7 @@ def install_package(db, file, selected=None, include_unranked=False):
                         # Single-chart archives may also use keysounds or storyboard assets.
                         if len(charts) == 1 or asset.filename in media_files or asset.filename.startswith("Sources/"):
                             package.writestr(asset.filename, source.read(asset))
-                db.execute("INSERT OR REPLACE INTO ranked_downloads VALUES (?,?,?)",
-                           (revision, out.getvalue(), "Song pack" if include_unranked else "Original package"))
+                store_download(db, revision, out.getvalue(), "Song pack" if include_unranked else "Original package")
                 count += 1
     except BadZipFile as error:
         raise ValueError("Select a valid .osz archive.") from error

@@ -66,7 +66,10 @@ tbody tr:hover { background: #8cdfff08; }
 #players td:first-child { color: var(--muted); width: 15%; }
 #players td:nth-child(2) { font-weight: 600; overflow-wrap: anywhere; }
 #players td:nth-child(3) { white-space: nowrap; }
-.country-flag { font: 1rem/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; margin-inline-end: .4rem; }
+.country-flag {
+    display: inline-block; vertical-align: middle; width: 24px; height: 22px; margin-inline-end: .4rem;
+    background: url("/v1/country-flags.webp") no-repeat; background-size: 2600% 2600%;
+}
 #players td:nth-child(4) { color: #b3f2fd; font-weight: 650; }
 #players tr[data-rank="1"] { background: linear-gradient(90deg,#f5cb7020,transparent 62%); box-shadow: inset 3px 0 #f5cb70; }
 #players tr[data-rank="1"] td:first-child { color: #ffe0a2; }
@@ -201,8 +204,7 @@ canvas { display: block; width: 100%; height: 160px; }
     padding: clamp(22px, 4vw, 42px); border: 1px solid var(--outline); border-radius: 12px;
     background: linear-gradient(90deg, #0b1420f5, #101925d9 42%, #0b142026 85%), url("/v1/piano-hall.webp") center 54% / cover;
 }
-.cover .availability { color: var(--cyan); margin: 0 0 8px; font-weight: 650; }
-.cover-copy > p:not(.availability) { max-width: min(42ch, 65%); margin: 12px 0 20px; color: var(--ink); }
+.cover-copy > p { max-width: min(42ch, 65%); margin: 12px 0 20px; color: var(--ink); }
 .gameplay-showcase, .layout-showcase { margin-top: clamp(28px, 4vw, 44px); }
 .gameplay-showcase p, .layout-showcase p { margin: 0 0 16px; max-width: 70ch; }
 .preview-monitor {
@@ -252,7 +254,7 @@ canvas { display: block; width: 100%; height: 160px; }
     }
     .project-index[popover]:not(:popover-open) { display: none; }
     .project-index::backdrop { background: #050a12aa; }
-    .cover-copy > p:not(.availability) { max-width: 34ch; }
+    .cover-copy > p { max-width: 34ch; }
     .cover-copy { background-image: linear-gradient(90deg, #0b1420ed, #0b1420a1), url("/v1/piano-hall.webp"); }
     header nav { flex-wrap: wrap; }
 }

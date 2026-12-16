@@ -70,8 +70,7 @@ Move the mouse during a song to reveal the arrows on either side. Each arrow tog
 
 ## Update the standalone DLL
 
-Open **Settings → Gameplay → osu!piano → Online & updates → Check for updates**. Stable is the default channel. Enable **Include Piano beta releases** to see prereleases as well.
-
-Choose **Download update** to install an available version, then restart osu!(lazer). The updater verifies the GitHub release asset’s SHA-256 digest, size, assembly name and version before replacing the installed DLL. ZIP-only releases require a manual download.
-
-To restore the previous version, close the game and replace `rulesets/osu.Game.Rulesets.Piano.dll` with `rulesets/osu.Game.Rulesets.Piano.dll.previous`, removing the `.previous` suffix.
+1. Open **Settings → Gameplay → osu!piano → Online & updates** and select **Check for updates**. This checks the latest stable version. The game never downloads or replaces the DLL.
+2. Select **View release** to open the corresponding GitHub release in your browser. Download `osu.Game.Rulesets.Piano.dll` from **Assets**.
+3. Choose **Settings → Open osu! folder**, then close osu!(lazer). Save a copy of the previous DLL outside the `rulesets` folder if you want to keep a backup.
+4. Replace the DLL in `rulesets` and restart osu!(lazer).

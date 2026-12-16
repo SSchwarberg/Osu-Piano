@@ -31,13 +31,13 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
     public static bool IsZip(string path) => Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase);
 
     internal static async Task<string> Run(string path, IModelImporter<BeatmapSetInfo> importer, RealmAccess realm, Storage storage,
-                                           Action<Live<BeatmapSetInfo>> imported, bool revisionsOnly = false)
+                                           Action<Live<BeatmapSetInfo>> imported, bool revisionsOnly = false, string? downloadHash = null)
     {
         await importGate.WaitAsync().ConfigureAwait(false);
         try
         {
             var session = new PianoImport(importer, realm, storage, imported, revisionsOnly);
-            return await Task.Run(() => session.run(path)).ConfigureAwait(false);
+            return await Task.Run(() => session.run(path, downloadHash)).ConfigureAwait(false);
         }
         finally
         {
@@ -55,7 +55,7 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
     private static string sourceFingerprint(IEnumerable<string> paths) =>
         string.Join("/", paths.Select(PianoSong.FileHash).Order(StringComparer.Ordinal));
 
-    private async Task<string> run(string path)
+    private async Task<string> run(string path, string? downloadHash)
     {
         try
         {
@@ -67,11 +67,19 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
                 {
                     using var archive = ZipFile.OpenRead(path);
                     var maps = archive.Entries.Where(e => e.FullName == e.Name && isChartPath(e.Name)).ToArray();
-                    if (maps.Length == 0 || !maps.All(isPianoEntry))
+                    if (maps.Length == 0 || !maps.All(IsPianoEntry))
                         return string.Empty;
                 }
-                extract(path, root);
-                await visit(root).ConfigureAwait(false);
+                if (downloadHash != null)
+                {
+                    PianoDownload.Extract(path, root, downloadHash);
+                    await importSet(root, Directory.GetFiles(root).Where(isChartPath).ToArray()).ConfigureAwait(false);
+                }
+                else
+                {
+                    extract(path, root);
+                    await visit(root).ConfigureAwait(false);
+                }
             }
             else
             {
@@ -188,7 +196,7 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
 
     private static bool isChartPath(string path) => Path.GetExtension(path).Equals(".osu", StringComparison.OrdinalIgnoreCase);
 
-    private static bool isPianoEntry(ZipArchiveEntry entry)
+    internal static bool IsPianoEntry(ZipArchiveEntry entry)
     {
         using var reader = new StreamReader(entry.Open());
         return isPianoChart(reader);

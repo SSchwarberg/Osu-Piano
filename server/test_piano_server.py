@@ -131,6 +131,7 @@ class ScoreServiceTest(unittest.TestCase):
         row, = self.api("song-packs")
         self.assertEqual((row["title"], row["keys"], row["songs"]), ("Uploaded today", [37], ["My song"]))
         self.assertEqual(self.api(row["download"], binary=True), path.read_bytes())
+        self.assertEqual(row["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
         details, = self.api("song-packs?library=1")[0]["charts"]
         with ZipFile(path) as archive:
             self.assertEqual(details["revision"], hashlib.sha256(archive.read("custom.osu")).hexdigest())
@@ -138,9 +139,47 @@ class ScoreServiceTest(unittest.TestCase):
         upload("Replacement pack")
         self.api(row["download"])
         self.assertEqual(self.status, 404)
-        self.assertEqual(self.api("song-packs")[0]["title"], "Replacement pack")
+        changed, = self.api("song-packs")
+        self.assertEqual(changed["title"], "Replacement pack")
+        self.assertNotEqual(changed["sha256"], row["sha256"])
         path.unlink()
         self.assertEqual(self.api("song-packs"), [])
+
+    def test_legacy_osz_checksum_migration(self):
+        with closing(sqlite3.connect(self.server.database)) as db, db:
+            db.execute("DROP TABLE ranked_downloads")
+            db.execute("CREATE TABLE ranked_downloads (map TEXT PRIMARY KEY, osz BLOB NOT NULL, origin TEXT NOT NULL)")
+            db.execute("INSERT INTO ranked_downloads VALUES (?,?,?)", ("a"*64, b"example", "Original package"))
+        initialise(self.server.database)
+        initialise(self.server.database)
+        with closing(sqlite3.connect(self.server.database)) as db:
+            self.assertEqual(db.execute("SELECT osz,osz_sha256 FROM ranked_downloads").fetchone(),
+                             (b"example", hashlib.sha256(b"example").hexdigest()))
+
+    def test_reject_unsupported_pack_entries(self):
+        import piano_packages
+        import piano_song_packs
+        folder = self.server.song_packs
+        folder.mkdir()
+        path = folder / "test.osz"
+        for name in ("program.dll", "folder/../extra.png", "nested.zip", "Song.OGG", "child/chart.osu"):
+            with self.subTest(name=name):
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("song.ogg", b"audio")
+                    archive.writestr("map.osu", "osu!piano v1 columns=25\n[General]\nAudioFilename:song.ogg")
+                    archive.writestr(name, b"extra")
+                with self.assertRaises(ValueError):
+                    piano_packages.validate_pack(path)
+                self.assertIsNone(piano_song_packs.describe(path, name, path.stat().st_size))
+
+    def test_public_banner_and_flag_asset(self):
+        page = self.api("/", binary=True).decode()
+        self.assertNotIn("Coming soon", page)
+        self.assertRegex(page, r'<div class="cover-copy">\s*<h1 id="cover-title">osu!piano</h1>')
+        self.assertIn('id="releases-link" href="/releases"', page)
+        sprite = self.api("country-flags.webp", binary=True)
+        self.assertIn(b"Content-Type: image/webp", self.response_headers)
+        self.assertEqual(sprite[8:12], b"WEBP")
 
     def test_migrate_linked_account_and_keep_id_block(self):
         self.known_fixture_maps()
@@ -281,7 +320,7 @@ class ScoreServiceTest(unittest.TestCase):
         with ZipFile(payload,"w") as pack:
             pack.writestr("chart.osu", chart)
             pack.writestr("song.ogg", b"recording")
-            pack.writestr("padding", bytes(17*1024*1024))
+            pack.writestr("extra.wav", bytes(17*1024*1024))
         headers = {"Authorization":"Basic YWRtaW46dGVzdA==","X-Piano-Admin":"1","X-Piano-Filename":"25K%20Song%20Pack%201.osz"}
         score = self.approve(self.chart_score(chart.decode()))
         with patch.dict("os.environ", {"PIANO_ADMIN_PASSWORD":"test"}):
@@ -556,7 +595,10 @@ class ScoreServiceTest(unittest.TestCase):
         self.approve(score)
         path = "ranked-maps/" + score["map"] + ".osz"
         self.assertEqual(self.api("ranked-maps?search=Example")["rows"][0][0], score["map"])
-        with ZipFile(BytesIO(self.api(path, binary=True))) as package:
+        entry, = self.api("song-packs?library=1")
+        downloaded = self.api(path, binary=True)
+        self.assertEqual(entry["sha256"], hashlib.sha256(downloaded).hexdigest())
+        with ZipFile(BytesIO(downloaded)) as package:
             self.assertEqual(package.read("ranked.osu"), raw)
             audio = package.read("song.wav")
             self.assertEqual(audio[:4], b"RIFF")
@@ -568,6 +610,8 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.admin(dict(action="attach-package", map=score["map"],
                                         archive=base64.b64encode(supplied.getvalue()).decode())), {})
         self.assertEqual(self.api("ranked-maps")["rows"][0][-1], "Original package")
+        updated, = self.api("song-packs?library=1")
+        self.assertEqual(updated["sha256"], hashlib.sha256(self.api(updated["download"], binary=True)).hexdigest())
         self.admin(dict(action="unrank-map",map=score["map"]))
         self.assertFalse(self.api("ranked-maps")["rows"])
         self.api(path)

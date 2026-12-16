@@ -415,7 +415,12 @@ def initialise(path):
             db.execute("ALTER TABLE chart_pp ADD COLUMN native_ranked INTEGER NOT NULL DEFAULT 0")
             db.execute("UPDATE scores SET pp=0 WHERE map IN (SELECT map FROM chart_pp WHERE identity IS NOT NULL)")
 
-        db.execute("CREATE TABLE IF NOT EXISTS ranked_downloads (map TEXT PRIMARY KEY, osz BLOB NOT NULL, origin TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS ranked_downloads (map TEXT PRIMARY KEY, osz BLOB NOT NULL, origin TEXT NOT NULL, osz_sha256 TEXT)")
+        if "osz_sha256" not in {row[1] for row in db.execute("PRAGMA table_info(ranked_downloads)")}:
+            db.execute("ALTER TABLE ranked_downloads ADD COLUMN osz_sha256 TEXT")
+        # Map IDs hash individual charts, not the downloadable archive and its media.
+        db.create_function("osz_digest", 1, lambda data: hashlib.sha256(data).hexdigest())
+        db.execute("UPDATE ranked_downloads SET osz_sha256=osz_digest(osz) WHERE osz_sha256 IS NULL")
         for revision, in db.execute("""SELECT map FROM chart_pp WHERE native_ranked=1
                                       AND map NOT IN (SELECT map FROM ranked_downloads)""").fetchall():
             packages.ensure_download(db, revision)
@@ -1027,7 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
                                                           parse_qs(url.query).get("source") == ["loved"]))
         if url.path == "/v1/osu-piano-intro.mp4":
             return self.gameplay_preview()
-        if url.path in ("/v1/site-icon.png", "/v1/piano-hall.webp", "/v1/piano-preview.webp",
+        if url.path in ("/v1/site-icon.png", "/v1/country-flags.webp", "/v1/piano-hall.webp", "/v1/piano-preview.webp",
                         "/v1/feature-song-select.webp", "/v1/feature-rankings.webp",
                         "/v1/layout-midi.webp", "/v1/layout-circles.webp", "/v1/layout-rectangles.webp"):
             filename = "piano-icon.png" if url.path.endswith(".png") else Path(url.path).name
@@ -1058,13 +1063,13 @@ class Handler(BaseHTTPRequestHandler):
                 rows = [pack for pack in rows if blocked.isdisjoint(pack["revisions"])]
                 covered = {revision for pack in rows for revision in pack["revisions"]}
                 rows = [{key: value for key, value in pack.items() if key != "revisions" and (library or key != "charts")} for pack in rows]
-                for revision, title, difficulty, size in db.execute(
-                        "SELECT c.map,l.title,l.difficulty,length(d.osz) " + moderation.CATALOGUE +
+                for revision, title, difficulty, size, digest in db.execute(
+                        "SELECT c.map,l.title,l.difficulty,length(d.osz),d.osz_sha256 " + moderation.CATALOGUE +
                         " AND v.state IS NULL AND d.map IS NOT NULL ORDER BY l.title,l.difficulty", (json.dumps(sorted(members)),)):
                     if revision in covered:
                         continue
                     entry = dict(title=title or "Piano chart", songs=[difficulty or title or "Piano chart"],
-                                 keys=[], size=size, download=f"song-packs/{revision}.osz")
+                                 keys=[], size=size, sha256=digest, download=f"song-packs/{revision}.osz")
                     if library:
                         blob, = db.execute("SELECT content FROM charts WHERE map=?", (revision,)).fetchone()
                         chart = song_packs.chart_details(zlib.decompress(blob))

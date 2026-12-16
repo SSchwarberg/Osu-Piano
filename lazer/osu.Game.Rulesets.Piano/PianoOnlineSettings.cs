@@ -7,7 +7,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Logging;
-using osu.Framework.Platform;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -28,7 +27,7 @@ internal partial class PianoOnlineSettings : FillFlowContainer
     private OsuGame game { get; set; } = null!;
 
     [BackgroundDependencyLoader]
-    private void load(Storage storage)
+    private void load()
     {
         RelativeSizeAxes = Axes.X;
         AutoSizeAxes = Axes.Y;
@@ -44,42 +43,19 @@ internal partial class PianoOnlineSettings : FillFlowContainer
                 if (offline.Value != PianoProfiles.Current.OfflineMode) offline.Value = PianoProfiles.Current.OfflineMode;
             }
         });
-        path = storage.GetFullPath(Path.Combine("rulesets", PianoUpdater.Filename));
-        beta = new BindableBool(PianoProfiles.Current.BetaUpdates);
-        beta.BindValueChanged(change =>
-        {
-            try { PianoProfiles.Save(PianoProfiles.Current with { BetaUpdates = change.NewValue }); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                Logger.Error(error, "Could not save Piano update channel.");
-                beta.Value = PianoProfiles.Current.BetaUpdates;
-            }
-            candidate = null;
-            resetAction();
-        });
-
-        update.Action = () => _ = act();
-        resetAction();
+        check.Action = () => _ = checkForUpdates();
+        release.Action = () => game.OpenUrlExternally(releaseUrl);
+        versionStatus.Text = $"Installed version: {PianoUpdater.Installed}";
         Children = [
             option("Offline mode (disable score uploads)", offline),
-            option("Include Piano beta releases", beta),
             new GridContainer
             {
                 RelativeSizeAxes = Axes.X, Height = 32,
                 Content = new Drawable[][]
                 {
                     [
-                        new Container { RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Right = 3 }, Child = update },
-                        new Container
-                        {
-                            RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Left = 3 },
-                            Child = new RoundedButton
-                            {
-                                RelativeSizeAxes = Axes.Both, Text = "View releases",
-                                BackgroundColour = new Color4(60, 55, 70, 255),
-                                Action = () => game.OpenUrlExternally(new Uri(PianoOnline.Client.BaseAddress!, "../releases").AbsoluteUri)
-                            }
-                        }
+                        new Container { RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Right = 3 }, Child = check },
+                        new Container { RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Left = 3 }, Child = release }
                     ]
                 }
             },
@@ -100,62 +76,47 @@ internal partial class PianoOnlineSettings : FillFlowContainer
         ]
     };
 
-    private readonly RoundedButton update = new()
+    private readonly RoundedButton check = new()
     {
-        RelativeSizeAxes = Axes.Both, BackgroundColour = new Color4(79, 65, 99, 255)
+        RelativeSizeAxes = Axes.Both, Size = Vector2.One, Text = "Check for updates",
+        BackgroundColour = new Color4(79, 65, 99, 255)
     };
-    private BindableBool beta = null!;
-    private string path = "";
-    private string? candidate;
-    private bool busy;
-
-    private void resetAction(string? message = null)
+    private readonly RoundedButton release = new()
     {
-        bool ready = PianoUpdater.Ready != null;
-        bool installed = PianoUpdater.IsInstalledAt(path);
-        update.Enabled.Value = !ready && !busy && installed;
-        update.Text = ready ? "Update ready" : candidate != null ? "Download update" : "Check for updates";
-        update.TooltipText = ready ? "Restart osu! to use the update" : candidate != null
-            ? $"Download {candidate} and replace the Piano DLL" : "Check for a Piano update";
-        versionStatus.Text = message ?? (ready ? $"{PianoUpdater.Ready} is ready. Restart osu! to use it."
-            : installed ? $"Piano {PianoUpdater.Installed} · {(beta.Value ? "Beta" : "Stable")} channel"
-            : "In-game updates require the standalone Piano DLL in your osu! rulesets folder.");
-    }
+        RelativeSizeAxes = Axes.Both, Size = Vector2.One, Text = "View release",
+        BackgroundColour = new Color4(60, 55, 70, 255), TooltipText = "Open the latest stable release on GitHub"
+    };
+    private string releaseUrl = $"{PianoUpdater.Releases}/latest";
 
-    private async Task act()
+    private async Task checkForUpdates()
     {
-        if (busy) return;
-        busy = true;
-        bool includeBeta = beta.Value;
-        beta.Disabled = true;
-        update.Enabled.Value = false;
-        string? next = null;
-        string? message = null;
+        if (!check.Enabled.Value) return;
+        check.Enabled.Value = false;
+        versionStatus.Text = "Checking for updates…";
+        PianoUpdater.Release? latest = null;
+        string message;
         try
         {
-            if (candidate == null)
+            latest = await PianoUpdater.Check().ConfigureAwait(false);
+            message = latest switch
             {
-                versionStatus.Text = "Checking Piano releases…";
-                next = await PianoUpdater.Check(includeBeta).ConfigureAwait(false);
-                message = next == null ? $"Piano {PianoUpdater.Installed} · No newer release on this channel."
-                    : $"{next} available. Select Download update to replace the Piano DLL for your next restart.";
-            }
-            else
-            {
-                versionStatus.Text = $"Downloading and verifying {candidate}…";
-                await PianoUpdater.Install(path, candidate, includeBeta).ConfigureAwait(false);
-            }
+                null => "No stable release found.",
+                { IsNewer: true } => $"{latest.Tag} available. Select View release to open GitHub.",
+                _ => "No newer stable release."
+            };
         }
-        catch (Exception e)
+        catch (Exception error)
         {
-            message = $"Piano update: {e.Message}";
+            Logger.Error(error, "Could not check for Piano updates.");
+            message = "Could not check for updates. Try again or visit GitHub.";
         }
+
         Schedule(() =>
         {
-            candidate = next;
-            busy = false;
-            beta.Disabled = false;
-            resetAction(message);
+            releaseUrl = latest?.Url ?? $"{PianoUpdater.Releases}/latest";
+            release.TooltipText = latest == null ? "Open the latest stable release on GitHub" : $"Open {latest.Tag} on GitHub";
+            versionStatus.Text = $"Piano {PianoUpdater.Installed} · {message}";
+            check.Enabled.Value = true;
         });
     }
 }

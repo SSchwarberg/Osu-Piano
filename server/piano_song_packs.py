@@ -1,12 +1,12 @@
 """Discover published Piano sets from operator-uploaded OSZ files."""
 import json
 from functools import lru_cache
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from stat import S_ISREG
 from zlib import error as ZlibError
 from zipfile import BadZipFile, ZipFile
 
-from piano_packages import fields, sections
+from piano_packages import check_entries, fields, sections
 
 
 def revision_id(path, stat):
@@ -44,13 +44,14 @@ def chart_details(chart):
 def describe(path, revision, size):
     charts = []
     try:
-        with ZipFile(path) as archive:
+        with path.open("rb") as stream, ZipFile(stream) as archive:
+            check_entries(archive.infolist())
             for entry in archive.infolist():
                 if not entry.filename.lower().endswith(".osu"):
                     continue
-                if "/" in entry.filename or entry.file_size > 16 * 1024**2:
-                    return None
                 charts.append(chart_details(archive.read(entry)))
+            stream.seek(0)
+            digest = file_digest(stream, "sha256").hexdigest()
     except (OSError, BadZipFile, ValueError, KeyError, IndexError, OverflowError, RuntimeError, EOFError, ZlibError):
         return None
     if charts:
@@ -58,7 +59,7 @@ def describe(path, revision, size):
         return dict(title=titles.pop() if len(titles) == 1 else path.stem,
                     keys=sorted({c["keys"] for c in charts}), charts=charts,
                     revisions=[c["revision"] for c in charts], songs=sorted(c["difficulty"] or c["title"] for c in charts),
-                    size=size, download=f"song-packs/{revision}.osz")
+                    size=size, sha256=digest, download=f"song-packs/{revision}.osz")
 
 
 def chart_revisions(directory):

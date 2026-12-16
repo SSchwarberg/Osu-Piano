@@ -78,4 +78,6 @@ The setup script fetches a pinned osu! revision and applies the Piano integratio
 
 osu!piano is an unofficial project built on [osu!](https://github.com/ppy/osu) and osu!mania. The project code uses the [MIT license](LICENSE). See [ppy’s license](patches/LICENCE) and the [FluidR3 sample credits](lazer/osu.Game.Rulesets.Piano/Resources/Samples/Piano/FluidR3-LICENSE.txt).
 
+The rankings use flag glyphs from [Noto Color Emoji](https://github.com/googlefonts/noto-emoji), distributed under the [SIL Open Font License](server/NOTO-LICENSE.txt).
+
 The [starter score](examples/first-song/Hot-Cross-Buns/Hot-Cross-Buns.musicxml) and [import examples](examples/piano-import/README.md) credit their sources. The gameplay video includes its music credits in the MP4 metadata.

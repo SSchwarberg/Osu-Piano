@@ -51,6 +51,12 @@ The **Backups** tab can read a local JSON report from the file named by `PIANO_B
 
 The dashboard sends uploads to `/admin/package` and falls back to `/admin/data` if that route returns HTTP 404. You can also place native `.osz` files in the song pack directory. Transfer large files with a `.part` suffix and rename them to `.osz` when complete. The catalog reads titles, difficulties and key counts from the charts on the next refresh.
 
+### Download verification
+
+Deploy the updated server before distributing a client that requires checksums. The song catalog includes `sha256` for the complete OSZ file, separately from each chart revision. Existing downloads in SQLite receive checksums on first startup. The client rejects a missing or mismatched digest, so serve the catalog and files over HTTPS on public servers. The digest checks consistency with the catalog and depends on a trusted server.
+
+Place native Piano charts at the archive root. The download importer checks paths, file types and sizes before extraction. It allows up to 10,000 entries, 1 GiB in total after extraction and 16 MiB per chart. See [the package policy](../server/piano_packages.py) for media and source formats. Local file imports are separate.
+
 ### Media and difficulty ratings
 
 Use the media icon to attach the original OSZ when an uploaded difficulty needs an external recording. Such charts show **Media pending** until matching media is available. The server can generate previews for previously ranked MusicXML imports with WAV accompaniment.
