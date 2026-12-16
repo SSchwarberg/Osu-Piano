@@ -731,12 +731,14 @@ class ScoreServiceTest(unittest.TestCase):
         page = monitor.requests("7d", "Ruleset releases", True, 0)
         self.assertEqual(len(page["rows"]), 1)
         self.assertEqual(page["rows"][0][3], 400)
-        self.assertEqual(page["rows"][0][5:], ("GET","/v1/releases/latest","Unknown release channel.","1.2.0+abc",SERVER_VERSION))
+        self.assertEqual(page["rows"][0][5:], ("GET","/v1/releases/latest","Bad Request","1.2.0+abc",SERVER_VERSION))
         health = monitor.requests("1h","Health checks",False,0)
-        self.assertTrue(health["more"])
-        self.assertIsNone(health["rows"][0][-2])
-        older = monitor.requests("1h","Health checks",False,health["rows"][-1][0])
-        self.assertLess(older["rows"][0][0], health["rows"][-1][0])
+        self.assertEqual(health["rows"], [])
+        totals = monitor.report("1h")["traffic"]
+        self.assertEqual(next(row[1] for row in totals if row[0] == "Health checks"), 205)
+        self.api("players/secret-name/stats?search=secret-name", headers={"X-Piano-Client-Version":"secret-name"})
+        self.api("players/secret-name/invalid?user=secret-name", headers={"X-Piano-Client-Version":"secret-name"})
+        self.assertNotIn("secret-name", str(monitor.requests("1h", "", False, 0)))
         self.api("/admin/data", {"action":"purge-traffic"})
         self.assertEqual(self.status, 401)
         self.assertTrue(monitor.report("1h")["traffic"])
@@ -1019,6 +1021,103 @@ class ScoreServiceTest(unittest.TestCase):
         initialise(self.server.database)
         self.assertEqual(self.api(stats)["totalPlaySeconds"], 170)
         self.assertEqual(self.api("players/unknown/stats")["totalPlaySeconds"], 0)
+
+    def test_public_privacy_controls(self):
+        for route in ("/", "/releases", "/rankings", "/maps"):
+            html = self.api(route, binary=True)
+            footer = html.split(b'<footer class="contact-links"', 1)[1].split(b'</footer>', 1)[0]
+            self.assertEqual(footer.count(b'href="/privacy"'), 1)
+            self.assertNotIn(b'#manage-data', footer)
+            guide = html.split(b'id="guide"', 1)[1].split(b'</section>', 1)[0]
+            self.assertNotIn(b'/privacy', guide)
+        page = self.api("/privacy", binary=True)
+        self.assertEqual(self.status, 200)
+        for text in (b'id="manage-data"', b"STRATO", b"private osu! message", b"Online &amp; updates"):
+            self.assertIn(text, page)
+        self.assertNotIn(b"<script", page)
+
+    def test_compact_summary_and_optional_replay(self):
+        score = self.approve(self.native(88))
+        policy = "maps/" + score["map"] + "/submission-policy?details=1"
+        self.assertEqual(self.api(policy), dict(policy="native", needsChart=False))
+        score.pop("chart")
+        recording = dict(pitches=score.pop("pitches"), frames=score.pop("frames"))
+        recording["frames"].append(dict(time=1234, lanes=[]))
+        score.update(keyCount=88, elapsedMs=1111)
+        result = self.api("scores", score)
+        self.assertFalse(result["needsReplay"])
+        self.assertAlmostEqual(result["pp"], 8 * 2**2.2 * (1 + .1 * 10 / 1500) * .75)
+        self.assertEqual(self.api("scores", score), result)
+        self.api("replays/" + score["id"])
+        self.assertEqual(self.status, 404)
+        self.api("scores", dict(score, replay=recording))
+        self.assertEqual(self.status, 400)
+        with closing(sqlite3.connect(self.server.database)) as db:
+            self.assertEqual(db.execute("SELECT length(replay), play_ms FROM scores").fetchone(), (0, 1111))
+        shared = dict(score, id=str(uuid.uuid4()), replayKey=uuid.uuid4().hex)
+        self.api("scores", dict(shared, replay=recording))
+        self.assertEqual(self.status, 409)
+        self.assertTrue(self.api("scores", shared)["needsReplay"])
+        self.api("scores", dict(shared, replay=recording, replayKey=uuid.uuid4().hex))
+        self.assertEqual(self.status, 409)
+        self.api("scores", dict(shared, replay=dict(recording, pitches=[60])))
+        self.assertEqual(self.status, 400)
+        self.assertFalse(self.api("scores", dict(shared, replay=recording))["needsReplay"])
+        self.assertFalse(self.api("scores", shared)["needsReplay"])
+        replay = self.api("replays/" + shared["id"])
+        self.assertEqual(replay["frames"], recording["frames"])
+        self.assertNotIn("replayKey", replay)
+        self.assertNotIn("elapsedMs", replay)
+
+    def test_optional_replay_eligibility_checked_again_after_ranking_changes(self):
+        self.known_fixture_maps()
+        summary = dict(self.play, keyCount=88, elapsedMs=0, replayKey=uuid.uuid4().hex)
+        replay = {k: summary.pop(k) for k in ("pitches", "frames")}
+        self.assertTrue(self.api("scores", summary)["needsReplay"])
+        for total in range(50):
+            self.api("scores", dict(self.play, total=100000 + total, id=str(uuid.uuid4())))
+        self.assertFalse(self.api("scores", dict(summary, replay=replay))["needsReplay"])
+        self.assertFalse(self.api("scores", dict(summary, id=str(uuid.uuid4())))["needsReplay"])
+        self.api("replays/" + summary["id"])
+        self.assertEqual(self.status, 404)
+
+    def test_only_request_chart_once(self):
+        score = self.chart_score("osu file format v14\n[General]\nMode:3\n[Metadata]\nTitle:Converted",
+                                 sourceRanked=True, sourceOnlineId=11, keyCount=88, elapsedMs=0)
+        del score["frames"], score["pitches"]
+        route = f"maps/{score['map']}/submission-policy?details=1"
+        self.assertEqual(self.api(route), dict(policy="unseen", needsChart=True))
+        self.api("scores", score)
+        self.assertEqual(self.status, 200)
+        self.assertEqual(self.api(route), dict(policy="ranked", needsChart=False))
+        del score["chart"]
+        self.api("scores", dict(score, id=str(uuid.uuid4())))
+        self.assertEqual(self.status, 200)
+
+    def test_admin_erasure_requires_matching_id_and_preserves_other_players(self):
+        self.known_fixture_maps()
+        self.api("scores", self.play)
+        self.api("scores", dict(self.play, id=str(uuid.uuid4()), player="Other"))
+        name = self.play["player"]
+        self.admin(dict(action="alias", owner=name, value="Private", nameColor="#123456"))
+        request = dict(action="erase-player", owner=name, value=100)
+        self.api("/admin/data", request)
+        self.assertEqual(self.status, 401)
+        self.admin(dict(request, value=101))
+        self.assertEqual(self.status, 400)
+        with closing(sqlite3.connect(self.server.database)) as db, db:
+            db.execute("INSERT INTO native_votes VALUES (?,100,1)", (self.play["map"],))
+            db.execute("INSERT INTO rank_warnings(map,reporter,reported) VALUES (?,100,1)", (self.play["map"],))
+            db.execute("INSERT INTO upload_blocks VALUES (100)")
+        self.assertEqual(self.admin(request), {})
+        with closing(sqlite3.connect(self.server.database)) as db:
+            self.assertEqual(db.execute("SELECT player FROM scores").fetchall(), [("Other",)])
+            for table in ("native_votes", "rank_warnings", "aliases", "name_colors", "upload_blocks"):
+                self.assertEqual(db.execute("SELECT count(*) FROM " + table).fetchone()[0], 0)
+            for table, field in (("players","name"),("score_accounts","name"),("player_medals","player"),("rank_history","player")):
+                self.assertFalse(db.execute(f"SELECT 1 FROM {table} WHERE {field}=?", (name,)).fetchone())
+        self.api("replays/" + self.play["id"])
+        self.assertEqual(self.status, 404)
 
     def test_pp_retry_and_replay(self):
         score = self.native(88)

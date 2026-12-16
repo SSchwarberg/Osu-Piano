@@ -29,6 +29,7 @@ internal static class PianoLiveTiming
 
 internal sealed class PianoLivePublisher(PianoLiveSession initialSession, HttpClient? transport = null)
 {
+    private readonly PianoSharing? permission = PianoPrivacy.Current;
     private PianoLiveSession metadata = initialSession;
     private readonly HttpClient client = transport ?? PianoOnline.Client;
     private readonly string token = Guid.NewGuid().ToString("N");
@@ -89,6 +90,8 @@ internal sealed class PianoLivePublisher(PianoLiveSession initialSession, HttpCl
         {
             try
             {
+                if (permission is not { Live: true } || permission.UserId != metadata.UserId ||
+                    PianoPrivacy.Current != permission) return false;
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"live/{metadata.Id}")
                 {
                     Content = JsonContent.Create(new { sequence = index, frames, ended, metadata = index == 0 ? metadata : null })
@@ -168,6 +171,7 @@ internal partial class PianoLivePlayer : SpectatorPlayer
         try
         {
             var suffix = cursor.HasValue ? $"?after={cursor}" : string.Empty;
+            if (PianoPrivacy.Current == null) { finish(); return; }
             var batch = await PianoOnline.Client.GetFromJsonAsync<PianoLiveFrames>($"live/{session}{suffix}").ConfigureAwait(false);
             Schedule(() =>
             {

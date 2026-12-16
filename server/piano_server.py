@@ -9,6 +9,7 @@ import re
 import tempfile
 import shutil
 import sqlite3
+import sys
 import time
 import zlib
 from contextlib import closing
@@ -62,11 +63,6 @@ def validate(score):
     number(score["accuracy"], 0, 1)
     require(type(score.get("spaceRepeats", False)) is bool)
     stars = number(score["stars"], 0, 10000)
-    pitches = score["pitches"]
-    require(isinstance(pitches, list) and 1 <= len(pitches) <= 88)
-    for pitch in pitches:
-        number(pitch, 21, 108, (int,))
-    require(len(set(pitches)) == len(pitches))
     mods = json.loads(score["modsJson"] or "[]")
     require(isinstance(mods, list) and all(isinstance(m, dict) and m.get("acronym") in ("NF", "HT", "DT", "EZ", "HR", "PF", "FI", "HD", "NR", "SD") for m in mods))
     require(len({m["acronym"] for m in mods}) == len(mods) and all(isinstance(m.get("settings", {}), dict) for m in mods))
@@ -76,6 +72,27 @@ def validate(score):
         number(count, 0, 2**31 - 1, (int,))
     hits = sum(counts)
     require(hits > 0)
+    if "keyCount" in score:
+        number(score["keyCount"], 1, 88, (int,))
+        number(score["elapsedMs"], 0, 86400000)
+        require(not {"pitches", "frames", "spaceRepeats", "middleKeyOnRight", "preferWhiteKeys"} & score.keys())
+        if "replayKey" in score:
+            require(re.fullmatch(r"[a-f0-9]{32}", score["replayKey"]))
+    else:
+        require("replayKey" not in score)
+        validate_replay(score)
+    accuracy = sum(c * w for c, w in zip(counts, (320, 300, 200, 100, 50, 0))) / (320 * hits)
+    # Same star curve, judgement weights and length bonus as ManiaPerformanceCalculator.
+    pp = 8 * max(stars - .15, .05)**2.2 * max(0, 5 * accuracy - 4) * (1 + .1 * min(1, hits / 1500))
+    return pp * mania_mod_multiplier(mods)
+
+
+def validate_replay(score):
+    pitches = score["pitches"]
+    require(isinstance(pitches, list) and 1 <= len(pitches) <= 88)
+    for pitch in pitches:
+        number(pitch, 21, 108, (int,))
+    require(len(set(pitches)) == len(pitches))
     frames = score["frames"]
     require(isinstance(frames, list) and frames)
     previous = -math.inf
@@ -87,15 +104,21 @@ def validate(score):
         require(isinstance(lanes, list) and len(lanes) <= len(pitches))
         for lane in lanes:
             number(lane, 0, len(pitches) - 1, (int,))
-    accuracy = sum(c * w for c, w in zip(counts, (320, 300, 200, 100, 50, 0))) / (320 * hits)
-    # Same star curve, judgement weights and length bonus as ManiaPerformanceCalculator.
-    pp = 8 * max(stars - .15, .05)**2.2 * max(0, 5 * accuracy - 4) * (1 + .1 * min(1, hits / 1500))
-    return pp * mania_mod_multiplier(mods)
+
+
+def in_top_50(db, score):
+    return bool(db.execute("""SELECT 1 FROM (SELECT id FROM scores WHERE map=?
+                            ORDER BY total DESC,accuracy DESC,id LIMIT 50) WHERE id=?""",
+                           (score["map"].lower(), score["id"])).fetchone())
+
+
+def elapsed_ms(score):
+    frames = score["frames"]
+    return max(0, frames[-1]["time"] - max(0, frames[0]["time"]))
 
 
 def play_time_ms(score):
-    frames = score["frames"]
-    elapsed = max(0, frames[-1]["time"] - max(0, frames[0]["time"]))
+    elapsed = score["elapsedMs"] if "keyCount" in score else elapsed_ms(score)
     for mod in json.loads(score["modsJson"] or "[]"):
         default = {"DT": 1.5, "HT": .75}.get(mod["acronym"])
         if default is not None:
@@ -533,10 +556,26 @@ def diagnostic_route(path):
     return "/" + "/".join(parts[:2] + tail)
 
 
+class PianoHTTPServer(ThreadingHTTPServer):
+    def service_actions(self):
+        super().service_actions()
+        with self.live.lock:
+            self.live.purge()
+
+    def handle_error(self, request, client_address):
+        # The default socketserver traceback includes the peer and may contain request data.
+        error = sys.exc_info()[0]
+        if error not in (BrokenPipeError, ConnectionResetError):
+            print("Piano request failed:", error.__name__, file=sys.stderr)
+
+
 class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        # BaseHTTPRequestHandler prefixes messages with the peer IP and can log raw request lines.
+        pass
+
     def handle_one_request(self):
         self.started = time.monotonic()
-        self.error_reason = ""
         self.received = 0
         self.live_presence = False
         super().handle_one_request()
@@ -544,17 +583,18 @@ class Handler(BaseHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
         # Paths may contain spectator tokens or player names.
         kind = category(getattr(self, "path", ""), getattr(self, "command", ""), self.live_presence)
-        self.log_message("%s %s", kind, code)
-        if hasattr(self.server, "monitor") and isinstance(code, int) and self.path.startswith("/v1/") and self.path not in ("/v1/site-icon.png", "/v1/favicon.svg"):
+        if (hasattr(self.server, "monitor") and isinstance(code, int) and getattr(self, "path", "").startswith("/v1/")
+                and self.path not in ("/v1/site-icon.png", "/v1/favicon.svg")):
             client = getattr(self, "headers", {}).get("X-Piano-Client-Version", "")
-            if not re.fullmatch(r"[A-Za-z0-9.+_-]{1,100}", client):
+            if code < 400 or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}(?:\+[a-f0-9]{1,12})?", client):
                 client = None
-            reason = self.error_reason or (self.responses.get(code, ("HTTP error",))[0] if code >= 400 else "")
+            reason = (self.responses.get(code, ("HTTP error",))[0] if code >= 400 else "")
             try:
                 self.server.monitor.record(kind, code, self.received, (time.monotonic() - self.started) * 1000,
-                                           self.command, diagnostic_route(self.path), reason, client, SERVER_VERSION)
-            except sqlite3.Error as error:
-                self.log_message("Traffic monitor unavailable: %s", error)
+                                           self.command if self.command in ("GET", "POST", "HEAD") else "OTHER",
+                                           diagnostic_route(self.path), reason, client, SERVER_VERSION)
+            except sqlite3.Error:
+                print("Traffic monitor unavailable", file=sys.stderr)
 
     def end_headers(self):
         if getattr(self, "path", "").startswith("/v1/"):
@@ -611,6 +651,11 @@ class Handler(BaseHTTPRequestHandler):
                     moderation.review_warning(db, data["warning"], action == "accept-report")
                 else:
                     moderation.moderate(db, action, data["owner"], data.get("value"))
+                    if action == "erase-player":
+                        db.execute("DELETE FROM rank_history WHERE day=date('now')")
+                        snapshot_ranks(db)
+                        if hasattr(self.server, "live"):
+                            self.server.live.forget(data["value"])
                     if action == "alias" and "nameColor" in data:
                         moderation.set_name_color(db, data["owner"], data["nameColor"])
             return self.reply(200, {})
@@ -672,7 +717,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", legacy[tab] + ("?" + urlencode(query, doseq=True) if query else ""))
                 self.end_headers()
                 return
-        filename = "rankings.html" if url.path in PUBLIC_PAGES else {"/admin": "admin.html",
+        filename = "rankings.html" if url.path in PUBLIC_PAGES else {"/privacy": "privacy.html", "/admin": "admin.html",
                     "/v1/favicon.svg": "favicon.svg", "/playfield.webp": "playfield.webp", "/piano.css": "piano.css", "/piano.js": "piano.js"}[url.path]
         if url.path == "/admin" and "asset" in parse_qs(url.query):
             asset = parse_qs(url.query)["asset"]
@@ -714,8 +759,6 @@ class Handler(BaseHTTPRequestHandler):
                 ON CONFLICT(map) DO UPDATE SET n=n+1""", ((revision,) for revision in set(revisions)))
 
     def reply(self, status, data):
-        if status >= 400 and isinstance(data, str):
-            self.error_reason = data[:512]
         body = json.dumps(data, ensure_ascii=True, allow_nan=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -897,7 +940,18 @@ class Handler(BaseHTTPRequestHandler):
                     score.update(player=owner, userId=user_id)
                     store_player(db, score)
                 return self.reply(200, {})
+            attachment = score.pop("replay", None)
+            compact = "keyCount" in score
             base_pp = validate(score)
+            if attachment is not None:
+                require(compact and "replayKey" in score and isinstance(attachment, dict))
+                flags = {"middleKeyOnRight", "preferWhiteKeys", "spaceRepeats"}
+                require(attachment.keys() <= flags | {"pitches", "frames"})
+                require(all(type(attachment[k]) is bool for k in flags & attachment.keys()))
+                validate_replay(attachment)
+                require(all(frame.keys() == {"time", "lanes"} for frame in attachment["frames"]))
+                require(len(attachment["pitches"]) == score["keyCount"])
+                require(abs(elapsed_ms(attachment) - score["elapsedMs"]) < .001)
             reported = score.get("sourceRanked")
             require(reported is None or type(reported) is bool)
             loved = score.get("sourceLoved", False)
@@ -927,8 +981,23 @@ class Handler(BaseHTTPRequestHandler):
             if owner is None:
                 return self.reply(409, "Name is reserved.")
             score["player"] = owner
-            replay_body = json.dumps(score, separators=(",", ":")).encode()
+            # Bind the optional second POST to the exact summary and its private random nonce.
+            # Only the fingerprint persists. Never include the nonce in public replay data.
+            signature = moderation.fingerprint([user_id, score]) if compact else None
             existing = db.execute("SELECT replay,fingerprint FROM scores WHERE id=?", (score["id"],)).fetchone()
+            if compact and existing:
+                if existing[1] != signature:
+                    return self.reply(409, "Score ID already in use")
+                eligible = not existing[0] and "replayKey" in score and in_top_50(db, score)
+                if attachment and eligible:
+                    public = {k: score[k] for k in ("id","map","player","total","accuracy","combo","date","modsJson","hits","stars")}
+                    public.update(attachment)
+                    blob = zlib.compress(json.dumps(public, separators=(",", ":")).encode())
+                    db.execute("UPDATE scores SET replay=? WHERE id=?", (blob, score["id"]))
+                pp = db.execute("SELECT pp FROM scores WHERE id=?", (score["id"],)).fetchone()[0]
+                return self.reply(200, dict(pp=pp, needsReplay=eligible and not attachment))
+            if attachment is not None:
+                return self.reply(409, "Submit a score summary first.")
             if existing and (json.loads(zlib.decompress(existing[0])) != score if existing[0]
                              else existing[1] != moderation.fingerprint(score)):
                 return self.reply(409, "Score ID already in use")
@@ -938,10 +1007,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403, "Unsubmitted conversions do not accept scores.")
             if policy == "loved":
                 update_ranked_revision(db, revision, True)
-                db.execute("UPDATE chart_pp SET status_source=? WHERE map=?", (f"Loved · osu! #{user_id}", revision))
+                db.execute("UPDATE chart_pp SET status_source='Loved · Community report' WHERE map=?", (revision,))
                 policy = "ranked"
             if policy not in ("native","ranked"):
-                convertible = chart is not None and describe_chart(chart)[2] is not None
+                convertible = (describe_chart(chart)[2] is not None if chart is not None else
+                               db.execute("SELECT 1 FROM chart_pp JOIN charts USING(map) WHERE map=? AND checksum IS NOT NULL",
+                                          (revision,)).fetchone())
                 if policy != "unseen" or reported is not True or not convertible:
                     if policy == "unranked" and reported is True:
                         moderation.record_rank_report(db, revision, user_id, reported)
@@ -961,22 +1032,25 @@ class Handler(BaseHTTPRequestHandler):
                 moderation.record_rank_report(db, map_hash, user_id, reported)
             factors = db.execute("SELECT native_factor * native_ranked,ranked FROM chart_pp WHERE map=?", (map_hash,)).fetchone()
             native, ranked = factors or (0, 0)
-            convert_factor = key_factor(len(score["pitches"]))
+            convert_factor = key_factor(score["keyCount"] if compact else len(score["pitches"]))
+            replay_blob = b"" if compact else zlib.compress(json.dumps(score, separators=(",", ":")).encode())
             pp = base_pp * (native + CONVERSION_MULTIPLIER * ranked * convert_factor)
             if existing:
-                if not existing[0] and db.execute("""SELECT 1 FROM (SELECT id FROM scores WHERE map=?
-                        ORDER BY total DESC,accuracy DESC,id LIMIT 50) WHERE id=?""", (map_hash, score["id"])).fetchone():
-                    db.execute("UPDATE scores SET replay=? WHERE id=?", (zlib.compress(replay_body), score["id"]))
+                if not existing[0] and in_top_50(db, score):
+                    db.execute("UPDATE scores SET replay=? WHERE id=?", (replay_blob, score["id"]))
                 pp = db.execute("SELECT pp FROM scores WHERE id=?", (score["id"],)).fetchone()[0]
             else:
-                db.execute("""INSERT INTO scores(id,map,player,total,accuracy,pp,replay,summary,base_pp,convert_factor,play_ms)
-                              VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                db.execute("""INSERT INTO scores(id,map,player,total,accuracy,pp,replay,summary,base_pp,convert_factor,play_ms,fingerprint)
+                              VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                            (score["id"], map_hash, score["player"], score["total"], score["accuracy"], pp,
-                            zlib.compress(replay_body), summary(score), base_pp, convert_factor, play_time_ms(score)))
+                            replay_blob, summary(score), base_pp, convert_factor, play_time_ms(score), signature))
                 moderation.prune(db, map_hash)
                 award_medals(db, score["player"], score["id"])
                 snapshot_ranks(db)
-        self.reply(200, {"pp": pp})
+            result = {"pp": pp}
+            if compact:
+                result["needsReplay"] = "replayKey" in score and in_top_50(db, score)
+        self.reply(200, result)
 
     def gameplay_preview(self):
         with Path(__file__).with_name("osu-piano-intro.mp4").open("rb") as video:
@@ -1028,8 +1102,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.difficulty_vote(db, match[1].lower(), int(user))
         if match := re.fullmatch(r"/v1/maps/([0-9a-f]{64})/submission-policy", url.path):
             with closing(sqlite3.connect(self.server.database)) as db:
-                return self.reply(200, submission_policy(db, match[1], self.server.song_packs,
-                                                          parse_qs(url.query).get("source") == ["loved"]))
+                query = parse_qs(url.query)
+                policy = submission_policy(db, match[1], self.server.song_packs, query.get("source") == ["loved"])
+                if query.get("details") == ["1"]:
+                    missing = policy in ("unseen", "loved", "ranked", "native") and not db.execute(
+                        "SELECT 1 FROM charts WHERE map=?", (match[1],)).fetchone()
+                    return self.reply(200, dict(policy=policy, needsChart=missing))
+                return self.reply(200, policy)
         if url.path == "/v1/osu-piano-intro.mp4":
             return self.gameplay_preview()
         if url.path in ("/v1/site-icon.png", "/v1/country-flags.webp", "/v1/piano-hall.webp", "/v1/piano-preview.webp",
@@ -1192,7 +1271,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/v1/health":
             return self.reply(200, True)
-        if url.path in PUBLIC_PAGES or url.path in ("/admin", "/admin/data", "/v1/favicon.svg", "/playfield.webp", "/piano.css", "/piano.js", "/v1/rankings"):
+        if url.path in PUBLIC_PAGES or url.path in ("/privacy", "/admin", "/admin/data", "/v1/favicon.svg", "/playfield.webp", "/piano.css", "/piano.js", "/v1/rankings"):
             return self.website(url)
         if match := re.fullmatch(r"/v1/live/users/([0-9]{1,10})", self.path):
             return self.reply(200, self.server.live.lookup(int(match[1])))
@@ -1294,7 +1373,7 @@ if __name__ == "__main__":
         except (ValueError, OSError, sqlite3.Error) as error:
             parser.exit(1, f"{error}\n")
         raise SystemExit(0)
-    with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+    with PianoHTTPServer((args.host, args.port), Handler) as server:
         server.monitor = Monitor(args.database)
         server.live = LiveSessions()
         server.song_packs = args.song_packs or args.database.parent / "song-packs"

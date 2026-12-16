@@ -114,7 +114,8 @@ public sealed record PianoProfile(Guid Id, string Name, PianoKey[] Keys, bool? M
 public sealed record PianoLibrary(Guid Active, PianoProfile[] Profiles)
 {
     public bool ComputerStarterAdded { get; init; }
-    public bool OfflineMode { get; init; }
+    // Older DLLs read this field. Online permission now lives outside keyboard profiles.
+    public bool OfflineMode { get; init; } = true;
     public bool LeftSidebarCollapsed { get; init; }
     public bool RightSidebarCollapsed { get; init; }
     public int StrikeVolumePercent { get; init; } = 100;

@@ -19,7 +19,7 @@ internal partial class PianoSongBrowser
             var ratings = new Dictionary<string, double>();
             foreach (var revision in revisions.Where((_, i) => (flags[i / 8] & (1 << (i % 8))) != 0))
             {
-                if (PianoProfiles.Current.OfflineMode) return;
+                if (PianoPrivacy.Current == null) return;
                 if (!imported.Contains(revision)) continue;
                 var chart = beatmaps.QueryBeatmap(b => b.Hash == revision);
                 if (chart?.Ruleset.ShortName != "piano") continue;
@@ -28,7 +28,7 @@ internal partial class PianoSongBrowser
             }
             foreach (var batch in ratings.Chunk(128))
             {
-                if (PianoProfiles.Current.OfflineMode) return;
+                if (PianoPrivacy.Current == null) return;
                 using var response = await PianoOnline.Client.PostAsJsonAsync("native-maps/missing-stars", batch.ToDictionary()).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
             }

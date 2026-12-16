@@ -175,9 +175,9 @@ internal partial class PianoRankingsView : FillFlowContainer
     {
         cancel();
         Clear();
-        if (PianoProfiles.Current.OfflineMode)
+        if (PianoPrivacy.Current == null)
         {
-            notice("Piano rankings are unavailable in offline mode.");
+            notice("Enable online features in Piano settings to see rankings.");
             return;
         }
         notice("Loading Piano rankings…");

@@ -225,7 +225,7 @@ internal partial class PianoSongBrowser : FillFlowContainer
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             timeout.CancelAfter(TimeSpan.FromMinutes(20));
             using var request = new HttpRequestMessage(HttpMethod.Get, pack.Download);
-            if (!PianoProfiles.Current.OfflineMode && pack.Charts is { Length: > 0 })
+            if (PianoPrivacy.Current != null && pack.Charts is { Length: > 0 })
                 request.Headers.Add("X-Piano-Can-Report-Stars", "1");
             using var response = await PianoOnline.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();

@@ -289,6 +289,8 @@ function admin() {
         if (!report || active !== "traffic") return;
         const proxy = byId("source").value === "proxy";
         const kind = byId("area").value;
+        byId("level").disabled = !proxy;
+        if (!proxy) byId("level").value = "error";
         const errors = byId("level").value === "error";
         byId("area").disabled = proxy;
         const page = cursors.length;
@@ -313,7 +315,7 @@ function admin() {
             if (request !== logGeneration || active !== "traffic") return;
             rows("events", data.rows.map(([,t,k,status,ms,method,route,reason,client,server]) =>
                 [stamp(t),categoryName(k),status,fmt(ms,1)+" ms",method+" "+route,reason || "—",versionLabel(client),server?.startsWith("piano-") ? "Unversioned" : versionLabel(server)]),
-                "No matching service requests.",8);
+                "No matching service errors. Successful requests are counted in aggregate only.",8);
             const expected = data.expected ? versionLabel(data.expected) : "Unavailable";
             byId("log-versions").textContent = "Expected client " + expected + " · Running server " + versionLabel(data.serverVersion);
             for (const [index, entry] of data.rows.entries()) {
@@ -620,6 +622,11 @@ function setupModeration() {
             status.textContent = message;
         } catch (error) { status.textContent = error.message; return false; }
         finally { saving = false; }
+        if (data.action === "erase-player" && owner === data.owner) {
+            owner = "";
+            requests.scores++;
+            byId("player-tools").hidden = true;
+        }
         if (data.action.endsWith("-upload")) await load("uploads");
         else if (data.action.includes("map") || data.action === "attach-package") await load("maps");
         else if (data.action.endsWith("report")) await load("warnings");
@@ -708,6 +715,18 @@ function setupModeration() {
                 cell(fmt(disputed)); cell(blocked ? "Blocked" : userId ? "Allowed" : "No account ID");
                 const actions = row.insertCell();
                 actions.append(button("Manage", () => selectPlayer(name, alias, color)));
+                if (userId) actions.append(button("Erase data…", () => {
+                    const id = prompt("Verify the request by private message from the owner's osu! account. " +
+                        "Enter the verified numeric osu! ID to permanently erase " + name +
+                        "’s profile, scores, replays, votes and moderation records. This cannot be undone.");
+                    if (id === null) return;
+                    if (id.trim() !== String(userId)) {
+                        status.textContent = "ID mismatch. No data erased.";
+                        return;
+                    }
+                    if (confirm("Erase all Piano player data for " + name + " (#" + userId + ")?"))
+                        submit({action:"erase-player", owner:name, value:userId}, "Player data erased from the live database.");
+                }));
                 if (userId) actions.append(button(blocked ? "Unblock uploads" : "Block uploads", () => {
                     const verb = blocked ? "Allow" : "Block";
                     if (confirm(verb + " new score submissions from " + name + " (#" + userId + ")?"))

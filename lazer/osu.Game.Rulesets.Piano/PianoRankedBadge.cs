@@ -50,6 +50,7 @@ internal partial class PianoNativeOnline
                         }
                     }
 
+                    if (PianoPrivacy.Current == null) return;
                     var revisions = await PianoOnline.Client.GetFromJsonAsync<string[]>("ranked-maps/revisions").ConfigureAwait(false);
                     publishRankedRevisions(revisions);
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);

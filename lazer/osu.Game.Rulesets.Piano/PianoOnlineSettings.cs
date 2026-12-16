@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Logging;
 using osu.Game.Graphics;
+using osu.Game.Online.API;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
@@ -26,6 +27,62 @@ internal partial class PianoOnlineSettings : FillFlowContainer
     [Resolved]
     private OsuGame game { get; set; } = null!;
 
+    private const string privacyUrl = "https://osu-piano.org/privacy";
+    private readonly BindableBool online = new();
+    private readonly BindableBool live = new();
+    private readonly BindableBool replays = new();
+    private readonly OsuTextFlowContainer notice = new(t => t.Font = OsuFont.GetFont(size: 15))
+    {
+        RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y
+    };
+    private readonly RoundedButton confirm = actionButton("Enable online features");
+    private readonly RoundedButton cancel = actionButton("Cancel");
+    private readonly RoundedButton privacy = actionButton("Privacy policy");
+    private readonly RoundedButton manage = actionButton("Manage my data");
+    private bool syncing;
+    private int confirming;
+
+    private static RoundedButton actionButton(string text) => new()
+    {
+        RelativeSizeAxes = Axes.X, Height = 32, Text = text, BackgroundColour = new Color4(65, 57, 82, 255)
+    };
+
+    [Resolved] private IAPIProvider api { get; set; } = null!;
+
+    private void refresh()
+    {
+        syncing = true;
+        var grant = PianoPrivacy.Current;
+        confirming = 0;
+        confirm.Hide();
+        cancel.Hide();
+        online.Disabled = live.Disabled = replays.Disabled = false;
+        online.Value = grant != null;
+        live.Value = grant?.Live == true;
+        replays.Value = grant?.Replays == true;
+        online.Disabled = !api.IsLoggedIn || api.LocalUser.Value.Id <= 1;
+        live.Disabled = replays.Disabled = grant == null;
+        notice.Text = online.Disabled ? "Sign in to osu! to enable sharing. Local play, song downloads and manual update checks remain available."
+            : grant == null ? "Your scores stay on this device. Enable online features to join public rankings."
+            : $"Public scores enabled for {api.LocalUser.Value.Username}. Live spectating streams your play to viewers. Shared top 50 replays are public. Turning sharing off stops future uploads.";
+        syncing = false;
+    }
+
+    private void save(PianoSharing? grant)
+    {
+        try
+        {
+            PianoPrivacy.Save(grant);
+            refresh();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Logger.Error(error, "Could not save Piano sharing preferences.");
+            refresh();
+            notice.Text = "Could not save your choice. Check file permissions and retry before restarting.";
+        }
+    }
+
     [BackgroundDependencyLoader]
     private void load()
     {
@@ -33,21 +90,52 @@ internal partial class PianoOnlineSettings : FillFlowContainer
         AutoSizeAxes = Axes.Y;
         Direction = FillDirection.Vertical;
         Spacing = new Vector2(0, 6);
-        var offline = new BindableBool(PianoProfiles.Current.OfflineMode);
-        offline.BindValueChanged(change =>
+        PianoPrivacy.Account = api;
+        online.BindValueChanged(change =>
         {
-            try { PianoProfiles.Save(PianoProfiles.Current with { OfflineMode = change.NewValue }); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            if (syncing) return;
+            if (!change.NewValue)
             {
-                Logger.Error(error, "Could not save offline mode.");
-                if (offline.Value != PianoProfiles.Current.OfflineMode) offline.Value = PianoProfiles.Current.OfflineMode;
+                if (PianoPrivacy.Current != null) save(null);
+                else refresh();
+                return;
             }
+            // Keep the switch off until the separate confirmation succeeds.
+            syncing = true;
+            online.Value = false;
+            syncing = false;
+            confirming = api.LocalUser.Value.Id;
+            notice.Text = $"Enable public rankings for {api.LocalUser.Value.Username} on {PianoOnline.Client.BaseAddress!.Host}? Piano sends your osu! ID, name, country, team, eligible scores and missing charts. Profiles and scores are public. Live play and replay sharing stay off until you enable them.";
+            confirm.Show();
+            cancel.Show();
         });
+        confirm.Action = () =>
+        {
+            if (confirming > 1 && api.IsLoggedIn && confirming == api.LocalUser.Value.Id)
+                save(new PianoSharing(confirming, PianoPrivacy.Server, Guid.NewGuid()));
+            else refresh();
+        };
+        cancel.Action = refresh;
+        live.BindValueChanged(change =>
+        {
+            if (!syncing && PianoPrivacy.Current is { } grant) save(grant with { Live = change.NewValue });
+        });
+        replays.BindValueChanged(change =>
+        {
+            if (!syncing && PianoPrivacy.Current is { } grant)
+                save(grant with { ReplaySession = change.NewValue ? Guid.NewGuid() : Guid.Empty });
+        });
+        privacy.Action = () => game.OpenUrlExternally(privacyUrl);
+        manage.Action = () => game.OpenUrlExternally(privacyUrl + "#manage-data");
         check.Action = () => _ = checkForUpdates();
         release.Action = () => game.OpenUrlExternally(releaseUrl);
         versionStatus.Text = $"Installed version: {PianoUpdater.Installed}";
         Children = [
-            option("Offline mode (disable score uploads)", offline),
+            option("Enable online features", online),
+            notice, confirm, cancel,
+            option("Allow live spectating", live),
+            option("Share leaderboard replays", replays),
+            privacy, manage,
             new GridContainer
             {
                 RelativeSizeAxes = Axes.X, Height = 32,
@@ -61,6 +149,9 @@ internal partial class PianoOnlineSettings : FillFlowContainer
             },
             versionStatus
         ];
+        api.LocalUser.BindValueChanged(_ => Schedule(refresh));
+        api.State.BindValueChanged(_ => Schedule(refresh));
+        refresh();
     }
 
     private static Container option(string text, BindableBool value) => new()

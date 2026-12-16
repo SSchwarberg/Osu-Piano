@@ -107,6 +107,7 @@ internal partial class PianoNativeOnline : Component
     protected override void LoadComplete()
     {
         base.LoadComplete();
+        PianoPrivacy.Account = api;
         startRankedRevisionRefresh();
         PianoOnline.ScoreAccepted += scoreAccepted;
         Scheduler.AddDelayed(checkMedals, 60000, true);
@@ -114,7 +115,7 @@ internal partial class PianoNativeOnline : Component
         board.BindTo((Bindable<LeaderboardScores?>)manager.Scores);
         board.BindValueChanged(e =>
         {
-            if (publishingBoardFailure || e.NewValue?.FailState is not (LeaderboardFailState.RulesetUnavailable or LeaderboardFailState.NotLoggedIn)) return;
+            if (PianoPrivacy.Current == null || publishingBoardFailure || e.NewValue?.FailState is not (LeaderboardFailState.RulesetUnavailable or LeaderboardFailState.NotLoggedIn)) return;
             var criteria = manager.CurrentCriteria;
             if (criteria?.Ruleset?.ShortName != "piano" || criteria.Beatmap == null ||
                 criteria.Scope == BeatmapLeaderboardScope.Local) return;
@@ -258,6 +259,12 @@ internal partial class PianoNativeOnline : Component
             watchScreen = screen;
             pianoWatch = null;
         }
+        if (PianoPrivacy.Current == null)
+        {
+            pianoWatch?.Expire();
+            pianoWatch = null;
+            return;
+        }
         if (screen == null || findingSession) return;
         var panel = screen.ChildrenOfType<UserGridPanel>().FirstOrDefault();
         if (panel == null) return;
@@ -335,7 +342,7 @@ internal partial class PianoNativeOnline : Component
     private void refreshProfile()
     {
         int request = ++profileRequest;
-        if (mode.Value?.ShortName == "piano" && api.LocalUser.Value.Id > 1)
+        if (mode.Value?.ShortName == "piano" && PianoPrivacy.Current != null)
         {
             _ = fetchProfile(mode.Value, api.LocalUser.Value, request);
             checkMedals();
@@ -351,6 +358,11 @@ internal partial class PianoNativeOnline : Component
     private void updateProfileView(bool force = false)
     {
         if (profiles.State.Value != Visibility.Visible) return;
+        if (PianoPrivacy.Current == null)
+        {
+            if (profileSelector == null) return;
+            showPianoProfile = false;
+        }
         var header = profiles.Header;
         if (attachedHeader != header)
         {
@@ -418,6 +430,7 @@ internal partial class PianoNativeOnline : Component
         try
         {
             await register(user).ConfigureAwait(false);
+            if (PianoPrivacy.Current?.UserId != user.Id) return;
             var rank = await getRank(user.Username).ConfigureAwait(false);
             value.GlobalRank = rank.GlobalRank;
             value.CountryRank = rank.CountryRank;
@@ -439,7 +452,7 @@ internal partial class PianoNativeOnline : Component
     private async void checkMedals()
     {
         var user = api.LocalUser.Value;
-        if (user.Id <= 1 || mode.Value?.ShortName != "piano") return;
+        if (PianoPrivacy.Current?.UserId != user.Id || mode.Value?.ShortName != "piano") return;
         try
         {
             var medals = await PianoOnline.Client.GetFromJsonAsync<Dictionary<string, DateTimeOffset>>(
@@ -493,6 +506,8 @@ internal partial class PianoNativeOnline : Component
     private async Task fetchBoard(LeaderboardCriteria criteria, int request)
     {
         var user = api.LocalUser.Value;
+        var grant = PianoPrivacy.Current;
+        if (grant == null || grant.UserId != user.Id) return;
         try
         {
             var source = criteria.Beatmap!;
@@ -536,6 +551,7 @@ internal partial class PianoNativeOnline : Component
             if (criteria.Scope != BeatmapLeaderboardScope.Global)
                 await register(user).ConfigureAwait(false);
             await PianoOnline.RetryPending(api, beatmaps).ConfigureAwait(false);
+            if (PianoPrivacy.Current?.Session != grant.Session) return;
             using var message = new HttpRequestMessage(HttpMethod.Get, endpoint + "?" + string.Join('&', query));
             if (friends != null) message.Headers.Add("X-Piano-Player-Ids", friends);
             using var response = await PianoOnline.Client.SendAsync(message).ConfigureAwait(false);
@@ -609,6 +625,7 @@ internal partial class PianoNativeOnline : Component
     {
         try
         {
+            if (PianoPrivacy.Current == null) return;
             var data = await PianoOnline.Client.GetFromJsonAsync<PianoSubmission>($"replays/{row.ID}").ConfigureAwait(false);
             if (data?.Id != row.ID || data.Map != criteria.Beatmap!.Hash) throw new InvalidOperationException("Mismatched Piano replay.");
             var score = data.CreateScore(criteria.Beatmap, criteria.Ruleset!, row.PP ?? 0);

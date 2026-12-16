@@ -40,7 +40,7 @@ internal partial class PianoDifficultyVote : FillFlowContainer
         down.Hide();
     }
 
-    private int currentAccount => !PianoProfiles.Current.OfflineMode && api.IsLoggedIn ? api.LocalUser.Value.Id : 0;
+    private int currentAccount => PianoPrivacy.Current != null && api.IsLoggedIn ? api.LocalUser.Value.Id : 0;
 
     // A result screen may open before the score upload finishes.
     public void Refresh(int revision)

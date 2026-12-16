@@ -35,6 +35,14 @@ Restart the client without the override to return to the default service. Pendin
 
 The [rankings page](http://127.0.0.1:42780/rankings) lists 50 players per page. Combine country and key-count filters and share the resulting URL. Within a selection, each player's best PP per chart counts. The [native map catalog](http://127.0.0.1:42780/maps) supports title, artist, rank status and star filters.
 
+## Privacy and upgrades
+
+Deploy the server before distributing v1.0.4 clients. Keep the existing string response for older submission policy requests. With `?details=1`, the policy also indicates whether a chart is missing. New clients send a summary first. Only a summary offering a replay and reaching the top 50 can trigger a second upload. The server checks placement again on receipt.
+
+Serve [the privacy notice](../server/privacy.html) at `/privacy` through your reverse proxy. Adapt the operator, hosting, backup, contact and retention details for your own deployment. The in-game privacy links describe the official service.
+
+The application counts API requests by minute and retains limited details for errors only. The first upgrade clears old request details from the separate monitoring database. Aggregates and server metrics expire after seven days. It does not clear proxy, operating system or provider logs. Review all HTTP and HTTPS server blocks, including redirects and nested locations. Disable ordinary access logs for this site or restrict them to non-identifying error metrics. Keep IP addresses, request strings, headers and identifiers out of diagnostics. Review error log retention and backup rotation separately.
+
 ## Open the dashboard
 
 To enable admin access for the first time, set the `PIANO_ADMIN_PASSWORD` environment variable and start the server. Sign in at [the local dashboard](http://127.0.0.1:42780/admin) as `admin`. Access stays disabled until you configure a password.
@@ -108,6 +116,12 @@ Find an account and choose **Manage**. The score table shows the best PP play fo
 - **Purge** removes a score and replay. **Purge all scores** removes all plays for that account. The server recalculates medals and rejects resubmission of deleted score IDs. New plays can still be submitted.
 - **Save changes** applies a public alias and optional name color to rankings and replay responses. Clear the alias to restore the account name. Administrators retain the account mapping. Existing backups follow their own retention policies.
 - **Block uploads** applies to the reported account ID even after a name change. **Unblock uploads** restores submissions.
+
+### Player data requests
+
+Use the private contact in the privacy notice. Verify the sender through the original osu! account, independently of client-submitted IDs or public aliases. Ask them to disable sharing on all installations before erasure. In **Players & scores**, select **Erase data…**, enter the verified account ID and check the final confirmation. This action removes the player profile and account mapping, scores, replays, medals, rank history, votes, live sessions, alias, color, reports and upload block from the running service. Shared charts remain available. Review chart metadata separately if the request concerns an author credit.
+
+Confirm completion privately. Restrict backup access, rotate snapshots and reapply completed erasures before reopening a restored database. Keep only the minimal restricted restoration record needed until the last affected backup expires. Ordinary score purges leave the player profile intact.
 
 ### Status warnings
 

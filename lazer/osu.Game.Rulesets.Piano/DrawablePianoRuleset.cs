@@ -46,6 +46,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     [Resolved(canBeNull: true)] private BeatmapManager? beatmaps { get; set; }
 
     private Score? recordedScore;
+    private PianoSharing? sharingAtStart;
     private PianoLivePublisher? live;
     private bool isSoloPlay;
 
@@ -70,6 +71,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         if (player.Activity.Value is not UserActivity.InSoloGame solo) return;
 
         isSoloPlay = true;
+        if (PianoPrivacy.Current == null) return;
         int keys = ((PianoBeatmap)Beatmap).Profile.Keys.Length;
 #if PIANO_STANDALONE
         if (chat != null && api != null)
@@ -87,6 +89,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     protected override ReplayRecorder CreateReplayRecorder(Score score)
     {
         recordedScore = score;
+        sharingAtStart = PianoPrivacy.Current;
         return base.CreateReplayRecorder(score);
     }
 
@@ -122,7 +125,10 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         if (!checkedSoloActivity) updateSoloActivity();
         if (isSoloPlay && recordedScore != null && gameplay != null && !HasReplayLoaded.Value)
         {
-            bool visible = api?.IsLoggedIn == true && config?.Get<UserStatus>(OsuSetting.UserOnlineStatus) == UserStatus.Online;
+            bool visible = sharingAtStart is { Live: true } sharing && PianoPrivacy.Current == sharing
+                           && api?.IsLoggedIn == true && sharing.UserId == api.LocalUser.Value.Id
+                           && recordedScore.ScoreInfo.User.Id == sharing.UserId
+                           && config?.Get<UserStatus>(OsuSetting.UserOnlineStatus) == UserStatus.Online;
             bool watched = visible && spectatorClient?.WatchingUsers.Count > 0;
             if (watched && live == null && !gameplay.HasCompleted && !gameplay.Mods.Any(m => m is ModAutoplay))
             {
@@ -143,7 +149,8 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
 
         var score = recordedScore;
         recordedScore = null;
-        if (PianoProfiles.Current.OfflineMode || api?.IsLoggedIn != true || api.LocalUser.Value.Id <= 1 || score.ScoreInfo.User.Id != api.LocalUser.Value.Id
+        if (PianoPrivacy.Current is not { } grant || grant.Session != sharingAtStart?.Session
+            || api?.IsLoggedIn != true || api.LocalUser.Value.Id <= 1 || score.ScoreInfo.User.Id != api.LocalUser.Value.Id
             || gameplay.Mods.Any(m => m is ModAutoplay or PianoModStopMotion) || score.Replay.Frames.Count == 0)
             return;
 
@@ -163,9 +170,11 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
                 _ => false
             }
         };
+        // Never publish earlier inputs if the player enabled replays during this play.
+        if (grant.ReplaySession != sharingAtStart.ReplaySession) grant = grant with { ReplaySession = Guid.Empty };
         var scoreMods = gameplay.Mods.ToArray();
         int userId = api.LocalUser.Value.Id;
-        _ = Task.Run(() => PianoOnline.Upload(submission, map, ruleset, scoreMods, api, userId, beatmaps));
+        _ = Task.Run(() => PianoOnline.Upload(submission, map, ruleset, scoreMods, api, userId, beatmaps, grant));
     }
 
     protected override void Dispose(bool isDisposing)

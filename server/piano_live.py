@@ -41,6 +41,10 @@ class LiveSessions:
         now = self.clock()
         self.sessions = {k: s for k, s in self.sessions.items() if now - s["seen"] < 30}
 
+    def forget(self, user_id):
+        with self.lock:
+            self.sessions = {k: s for k, s in self.sessions.items() if s["metadata"]["userId"] != user_id}
+
     def publish(self, session, token, body):
         if not re.fullmatch("[0-9a-f]{32}", token):
             return 403, "Missing publisher key"

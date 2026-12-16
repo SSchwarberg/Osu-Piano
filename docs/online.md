@@ -6,9 +6,11 @@ osu!piano uses your signed-in osu!(lazer) account for its own scoreboards, profi
 
 ## Score uploads
 
-To keep your scores local, open **Settings → Gameplay → osu!piano → Online & updates** and enable **Offline mode (disable score uploads)**. This setting controls score submission. Browsing songs, checking for updates and live spectating are separate network features.
+Online sharing is off by default. Open **Settings → Gameplay → osu!piano → Online & updates**, select **Enable online features** and confirm to publish eligible scores and join the rankings. The choice applies to the signed-in account on this device and this server. Signing into a different account does not transfer permission. Song downloads and manual update checks work separately.
 
-When you're signed in and pass an eligible chart, the ruleset submits your player identity, result, mods, keyboard layout, replay and difficulty data. The chart contains notes, timing and metadata. Audio and images stay on your machine. The server verifies the chart's SHA-256 hash and stores one compressed copy per revision. If the file is missing or larger than 16 MiB, submission is possible only when the server can accept the score without the chart.
+If enabled, the server receives your osu! ID, name, country, team and eligible score summaries. Your profile and scores are public. The client checks the chart hash and only attaches a missing chart when requested. A chart contains notes, timing and metadata. Audio and images stay on your machine. The server verifies the SHA-256 hash and stores one compressed copy per revision (up to 16 MiB).
+
+Switch off online features to stop future uploads. Previous results remain visible until removed. Use **Manage my data** for [private deletion requests](https://osu-piano.org/privacy#manage-data). [Read the privacy policy](https://osu-piano.org/privacy).
 
 | What you played | Submission policy |
 | --- | --- |
@@ -17,7 +19,7 @@ When you're signed in and pass an eligible chart, the ruleset submits your playe
 | An osu!standard or osu!mania conversion | Requires a submitted Ranked or Loved source. For a new revision, the server needs the chart and its status. |
 | Autoplay, Stop Motion or a replay | No score upload. |
 
-If the server is unreachable, the ruleset queues eligible scores in `Osu-Piano/pending-scores` under your local application data directory. It retries when you pass another song or load a leaderboard. Each queue belongs to one server and account. Plays made while signed out are never queued. Older entries without an account association stay local.
+Pending summaries are stored under `Osu-Piano/pending-summaries` in your local application data directory. When replay sharing is enabled the local queue also holds replay data. Piano retries when you pass another song or load a leaderboard and discards entries older than seven days on retry. Turning online features off retires the queue. Enabling them again starts a new one.
 
 After submitting a score on a public native chart, you can **Upvote** or **Downvote** the difficulty from the results screen. Each account has one vote per revision. Reopen the results to change it.
 
@@ -29,7 +31,7 @@ In song select, open **Ranking → Scope** and choose **Global**, **Country**, *
 - **Team** uses the most recent team membership reported by signed-in clients.
 - Select an entry with a saved replay to watch it. A converted map plays back with the original player's recorded pitches.
 
-The server keeps replays for the global top 50 per revision. Lower scores still count toward profiles and rankings, so a filtered list can contain scores without replays.
+Turn on **Share leaderboard replays** to let Piano send recorded pitches, layout options and timed in-game inputs if the server requests a replay for a global top 50 score. Sharing is off by default. Eligible replays are public and are discarded when the score leaves the top 50. Lower scores still count toward profiles and rankings, so a filtered list can contain scores without replays.
 
 ## Performance points
 
@@ -58,4 +60,4 @@ At the standard Double Time and Half Time speeds, the tempo change contributes t
 2. Open the player's card and select **Spectate player**.
 3. Choose **Watch 25K osu!Piano live**. The number reflects the player's key count. If the map is missing, the button tells you what to install.
 
-Playback runs about five seconds behind the player. During a manual solo play, the client starts a session when the player is **Online** and osu! reports a spectator. The server briefly buffers input and game state in memory. Clients exchange replay data every 1.5 seconds and streaming ends when the last spectator leaves.
+Playback runs about five seconds behind the player. The player must separately enable **Allow live spectating** before a manual solo play. The client starts a session when the player is **Online** and osu! reports a spectator. The server briefly buffers input and game state in memory. Clients exchange replay data every 1.5 seconds and streaming ends when the last spectator leaves.

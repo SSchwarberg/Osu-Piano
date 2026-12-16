@@ -187,17 +187,22 @@ class Monitor:
                 CREATE INDEX IF NOT EXISTS request_time ON requests(t);
                 CREATE INDEX IF NOT EXISTS request_errors ON requests(kind,id) WHERE status>=400;""")
             db.execute("CREATE TABLE IF NOT EXISTS legacy_traffic AS SELECT t,kind,n,errors FROM traffic")
+            # Retire legacy details containing free-form text. Preserve the aggregate traffic data.
+            if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+                db.execute("DELETE FROM requests")
+                db.execute("PRAGMA user_version=1")
         self.thread = Thread(target=self.run, daemon=True)
         self.thread.start()
 
     def record(self, kind, status, size, ms, method, route, reason, client, server):
         now = int(time.time())
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("""INSERT INTO requests(t,kind,status,ms,method,route,reason,client,server)
-                          VALUES(?,?,?,?,?,?,?,?,?)""", (now, kind, status, ms, method, route, reason, client, server))
+            if status >= 400:
+                db.execute("""INSERT INTO requests(t,kind,status,ms,method,route,reason,client,server)
+                              VALUES(?,?,?,?,?,?,?,?,?)""", (now, kind, status, ms, method, route, reason, client, server))
             db.execute("""INSERT INTO traffic VALUES(?,?,?,?,?,?) ON CONFLICT(t,kind) DO UPDATE SET
                           n=n+1, errors=errors+excluded.errors, bytes=bytes+excluded.bytes, ms=ms+excluded.ms""",
-                       (now, kind, 1, int(status >= 400), size, ms))
+                       (now - now % 60, kind, 1, int(status >= 400), size, ms))
 
     def purge_traffic(self):
         with closing(sqlite3.connect(self.path)) as db, db:

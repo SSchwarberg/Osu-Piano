@@ -16,12 +16,15 @@
   <a href="https://github.com/SSchwarberg/Osu-Piano/releases"><strong>Releases</strong></a> ·
   <a href="server/osu-piano-intro.mp4">Gameplay preview (MP4)</a> ·
   <a href="https://osu-piano.org/maps">Browse maps</a> ·
-  <a href="https://osu-piano.org/rankings">Rankings</a>
+  <a href="https://osu-piano.org/rankings">Rankings</a> ·
+  <a href="https://osu-piano.org/privacy">Privacy</a>
 </p>
 
 osu!piano is a community-made ruleset for desktop osu!(lazer). Start with a three-note melody, play a familiar osu! beatmap, or import sheet music and practice both hands together. **Stop Motion** waits at each note or chord until you play it.
 
 ## Install the ruleset
+
+Scores stay local until you join the public rankings. You can choose separately whether to share replays or let others watch you play. [Privacy policy](https://osu-piano.org/privacy)
 
 1. Download `osu.Game.Rulesets.Piano.dll` from [GitHub Releases](https://github.com/SSchwarberg/Osu-Piano/releases). If no DLL is available, [build it from source](CONTRIBUTING.md#build-the-standalone-dll).
 2. In osu!(lazer), choose **Settings → Open osu! folder**, then close the game.
@@ -48,7 +51,7 @@ These screenshots show the same 24-key chart. In a **Custom keys** profile, open
 - **Play your library.** Show converted beatmaps in song select to play osu!standard maps with your active profile.
 - **Import a score.** Bring in MusicXML, 24K or 48K bmson, or Rock Band 3 Pro Keys. The [example charts](examples/piano-import/README.md) include short arrangements of music by Bach and Beethoven.
 - **Make a map.** Write taps and holds in the editor and choose an instrument for each difficulty.
-- **Play online.** Compare scores, watch replays or spectate a live performance. To disable score uploads, turn on **Offline mode** under **Online & updates**.
+- **Play online.** Choose **Online & updates → Enable online features** to publish eligible scores and compare your results with other players.
 
 ## Guides
 

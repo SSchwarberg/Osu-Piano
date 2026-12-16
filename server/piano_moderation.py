@@ -24,7 +24,7 @@ def prune(db, beatmap):
             break
         for score_id, in victims:
             blob, = db.execute("SELECT replay FROM scores WHERE id=?", (score_id,)).fetchone()
-            db.execute("UPDATE scores SET replay=x'',fingerprint=? WHERE id=?",
+            db.execute("UPDATE scores SET replay=x'',fingerprint=coalesce(fingerprint,?) WHERE id=?",
                        (fingerprint(json.loads(zlib.decompress(blob))), score_id))
 
 
@@ -73,7 +73,7 @@ def record_rank_report(db, revision, reporter, reported):
         return
     ranked, source = row
     if source is None:
-        db.execute("UPDATE chart_pp SET status_source=? WHERE map=?", (f"osu! #{reporter}", revision))
+        db.execute("UPDATE chart_pp SET status_source='Community report' WHERE map=?", (revision,))
         if ranked != reported:
             update_ranked_revision(db, revision, reported)
     elif ranked != reported:
@@ -238,9 +238,32 @@ def public_owner(db, name):
     return None if db.execute("SELECT 1 FROM aliases WHERE owner=?", (name,)).fetchone() else name
 
 
+def erase_player(db, owner, user_id):
+    """Run inside the admin transaction after independently verifying the request."""
+    if type(user_id) is not int or user_id <= 1 or not db.execute(
+            "SELECT 1 FROM score_accounts WHERE user_id=? AND name=?", (user_id, owner)).fetchone():
+        raise ValueError("Check the verified account ID and player name.")
+    if db.execute("SELECT 1 FROM players WHERE name=? AND user_id<>?", (owner, user_id)).fetchone():
+        raise ValueError("Account mapping is inconsistent. Review before erasing.")
+    db.execute("DELETE FROM scores WHERE player=? COLLATE NOCASE", (owner,))
+    db.execute("DELETE FROM player_medals WHERE player=?", (owner,))
+    db.execute("DELETE FROM rank_history WHERE player=?", (owner,))
+    db.execute("DELETE FROM aliases WHERE owner=?", (owner,))
+    db.execute("DELETE FROM name_colors WHERE player=?", (owner,))
+    db.execute("DELETE FROM native_votes WHERE user_id=?", (user_id,))
+    db.execute("DELETE FROM rank_warnings WHERE reporter=?", (user_id,))
+    db.execute("UPDATE chart_pp SET status_source='Community report' WHERE status_source IN (?,?)",
+               (f"osu! #{user_id}", f"Loved · osu! #{user_id}"))
+    db.execute("DELETE FROM upload_blocks WHERE user_id=?", (user_id,))
+    db.execute("DELETE FROM players WHERE name=?", (owner,))
+    db.execute("DELETE FROM score_accounts WHERE user_id=?", (user_id,))
+
+
 def moderate(db, action, owner, value):
     if not isinstance(owner, str) or not db.execute(f"SELECT 1 FROM ({USERS}) WHERE name=? COLLATE NOCASE", (owner,)).fetchone():
         raise ValueError("Unknown player.")
+    if action == "erase-player":
+        return erase_player(db, owner, value)
     if action in ("block-uploads", "unblock-uploads"):
         if type(value) is not int or not db.execute("SELECT 1 FROM score_accounts WHERE user_id=? AND name=?",
                                                      (value, owner)).fetchone():

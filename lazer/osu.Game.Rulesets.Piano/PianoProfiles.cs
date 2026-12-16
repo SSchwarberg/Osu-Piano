@@ -22,7 +22,7 @@ internal static class PianoProfiles
                 {
                     var library = JsonSerializer.Deserialize<PianoLibrary>(File.ReadAllText(path));
                     library?.Validate();
-                    return current = library?.UpgradeStarters() ?? PianoLibrary.Default;
+                    return current = library == null ? PianoLibrary.Default : library.UpgradeStarters() with { OfflineMode = true };
                 }
                 catch (Exception error) when (error is IOException or JsonException or ArgumentException)
                 {
