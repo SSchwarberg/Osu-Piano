@@ -4,7 +4,7 @@ import json
 import re
 import zlib
 
-from piano_pp import award_medals, update_ranked_revision
+from piano_pp import BEST_SCORE_ORDER, CHART_POSITION, CONVERSION_MULTIPLIER, award_medals, award_ranked_chart_medals
 
 USERS = "SELECT name FROM players UNION SELECT player COLLATE NOCASE FROM scores UNION SELECT name FROM score_accounts"
 
@@ -13,19 +13,32 @@ def fingerprint(score):
     return hashlib.sha256(json.dumps(score, sort_keys=True, separators=(",", ":")).encode()).digest()
 
 
+def leaderboard_ids(filters=()):
+    # Filter before picking personal bests, then apply the global limit to distinct players.
+    where = " AND ".join(("map=?", *filters))
+    joins = "" if not filters else """
+        LEFT JOIN players ON players.name=scores.player LEFT JOIN aliases ON owner=scores.player"""
+    return f"""SELECT id FROM (
+        SELECT id,total,accuracy,row_number() OVER (
+            PARTITION BY scores.player COLLATE NOCASE ORDER BY {BEST_SCORE_ORDER}) AS position
+        FROM scores {joins} WHERE {where})
+        WHERE position=1 ORDER BY total DESC,accuracy DESC,id LIMIT 50"""
+
+
 def prune(db, beatmap):
     # At most 51 retained entries per map during normal uploads. Never load
     # all legacy replay blobs into memory during migration.
     while True:
-        victims = db.execute("""SELECT id FROM scores WHERE map=? AND length(replay)>0 AND id NOT IN
-            (SELECT id FROM scores WHERE map=? ORDER BY total DESC,accuracy DESC,id LIMIT 50)
+        victims = db.execute(f"""SELECT id,fingerprint FROM scores WHERE map=? AND length(replay)>0 AND id NOT IN
+            ({leaderboard_ids()})
             LIMIT 100""", (beatmap, beatmap)).fetchall()
         if not victims:
             break
-        for score_id, in victims:
-            blob, = db.execute("SELECT replay FROM scores WHERE id=?", (score_id,)).fetchone()
-            db.execute("UPDATE scores SET replay=x'',fingerprint=coalesce(fingerprint,?) WHERE id=?",
-                       (fingerprint(json.loads(zlib.decompress(blob))), score_id))
+        for score_id, signature in victims:
+            if signature is None:
+                blob, = db.execute("SELECT replay FROM scores WHERE id=?", (score_id,)).fetchone()
+                signature = fingerprint(json.loads(zlib.decompress(blob)))
+            db.execute("UPDATE scores SET replay=x'',fingerprint=? WHERE id=?", (signature, score_id))
 
 
 def initialise_moderation(db):
@@ -58,10 +71,28 @@ def initialise_moderation(db):
         map TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('excluded','blacklisted')))""")
     db.execute("CREATE TABLE IF NOT EXISTS purged_scores (id TEXT PRIMARY KEY)")
     db.execute("CREATE INDEX IF NOT EXISTS retained_replays ON scores(map) WHERE length(replay)>0")
-    if "fingerprint" not in {row[1] for row in db.execute("PRAGMA table_info(scores)")}:
+    legacy = "fingerprint" not in {row[1] for row in db.execute("PRAGMA table_info(scores)")}
+    if legacy:
         db.execute("ALTER TABLE scores ADD COLUMN fingerprint BLOB")
-        for beatmap, in db.execute("SELECT DISTINCT map FROM scores"):
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if legacy or version < 5:
+        for beatmap, in db.execute("SELECT DISTINCT map FROM scores WHERE length(replay)>0").fetchall():
             prune(db, beatmap)
+        if version < 5:
+            db.execute("DROP INDEX IF EXISTS ranking")  # Superseded by chart_bests.
+            db.execute("PRAGMA user_version=5")
+
+
+def update_ranked_revision(db, map_hash, ranked):
+    previously_ranked, = db.execute("SELECT ranked FROM chart_pp WHERE map=?", (map_hash,)).fetchone()
+    db.execute("UPDATE chart_pp SET ranked=? WHERE map=?", (ranked, map_hash))
+    db.execute("UPDATE scores SET pp=base_pp * convert_factor * ? WHERE map=?", (CONVERSION_MULTIPLIER if ranked else 0, map_hash))
+
+    # Changing PP can change the winner of a score and accuracy tie.
+    if ranked != previously_ranked:
+        prune(db, map_hash)
+    if ranked and not previously_ranked:
+        award_ranked_chart_medals(db, map_hash)
 
 
 def record_rank_report(db, revision, reporter, reported):
@@ -175,13 +206,12 @@ def library(db, view, search, page, term="", scope="", sort="", pack_revisions=(
         scopes = {"": "1", "replay": "has_replay", "no-replay": "NOT has_replay", "ranked": "ranked"}
         if sort not in orders or scope not in scopes:
             raise ValueError("Invalid score filter or sort.")
-        sql = f"""WITH plays AS (SELECT id,coalesce(nullif(title,''),scores.map) AS title,difficulty,total,
-            json_extract(summary,'$.date') AS played,length(replay)>0 AS has_replay,accuracy,pp,artist,scores.map,
+        sql = f"""WITH plays AS (SELECT id,coalesce(nullif(title,''),s.map) AS title,difficulty,total,
+            json_extract(summary,'$.date') AS played,length(replay)>0 AS has_replay,accuracy,pp,artist,s.map,
             coalesce(native_ranked OR ranked,0) AS ranked,
-            row_number() OVER (PARTITION BY coalesce(chart_pp.identity,scores.map)
-                               ORDER BY pp DESC,total DESC,id) AS position
-            FROM scores LEFT JOIN chart_labels USING(map)
-            LEFT JOIN chart_pp USING(map) WHERE player=? COLLATE NOCASE)
+            {CHART_POSITION} AS position
+            FROM scores s LEFT JOIN chart_labels USING(map)
+            LEFT JOIN chart_pp c USING(map) WHERE player=? COLLATE NOCASE)
             SELECT id,title,difficulty,total,played,has_replay,accuracy,pp FROM plays
             WHERE position=1 AND (instr(fold(title),fold(?)) OR instr(fold(difficulty),fold(?)) OR instr(fold(artist),fold(?))
             OR instr(fold(id),fold(?)) OR instr(fold(map),fold(?))) AND {scopes[scope]}

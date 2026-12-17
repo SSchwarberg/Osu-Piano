@@ -25,13 +25,13 @@ After submitting a score on a public native chart, you can **Upvote** or **Downv
 
 ## Leaderboards and replays
 
-In song select, open **Ranking → Scope** and choose **Global**, **Country**, **Friends** or **Team**. Use **Selected Mods** to filter before the server selects the top 50. Higher score wins, with accuracy breaking ties.
+In song select, open **Ranking → Scope** and choose **Global**, **Country**, **Friends** or **Team**. The board shows up to 50 players per chart. Each player appears once with their highest score matching the selected filters, including **Selected Mods**. If two of your scores tie, higher accuracy wins, followed by higher PP.
 
 - **Friends** includes your scores and your osu! friends' scores. The server uses the friend IDs for that query only.
 - **Team** uses the most recent team membership reported by signed-in clients.
 - Select an entry with a saved replay to watch it. A converted map plays back with the original player's recorded pitches.
 
-Turn on **Share leaderboard replays** to let Piano send recorded pitches, layout options and timed in-game inputs if the server requests a replay for a global top 50 score. Sharing is off by default. Eligible replays are public and are discarded when the score leaves the top 50. Lower scores still count toward profiles and rankings, so a filtered list can contain scores without replays.
+Turn on **Share leaderboard replays** to let Piano send recorded pitches, layout options and timed in-game inputs if the server requests a replay for a global top 50 score. Sharing is off by default. Eligible replays are public and are discarded when the score leaves the top 50. Other attempts remain in your play history and count toward play statistics. Filtered boards can include scores without replays.
 
 ## Performance points
 
@@ -39,7 +39,7 @@ Turn on **Share leaderboard replays** to let Piano send recorded pitches, layout
 
 Open a player's profile and select the keyboard icon to see global and country ranks, performance points (PP), ranked score, mean accuracy, play count, total score, best combo and hit statistics. Select another mode icon to return to its stats.
 
-The Piano server adds up each player's best PP result per chart. Equal totals share a rank. Native charts with identical notes and difficulty settings share a PP contribution even after renaming. Their score lists remain separate. Ranked score uses the highest score per ranked chart.
+Only your highest score on each ranked chart contributes its PP to your overall ranking. A higher score can replace a play worth more PP, reducing your total. Equal PP totals share a rank. Native charts with identical notes and difficulty settings share a PP contribution even after renaming. Their score lists remain separate. Ranked score uses the highest score per ranked chart.
 
 The client calculates stars for the layout and mods you played. The server adjusts the base PP as follows.
 

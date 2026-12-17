@@ -6,6 +6,13 @@ import math
 
 CONVERSION_MULTIPLIER = 0.75
 
+# One winning play per player. PP only breaks a tie in both score and accuracy.
+BEST_SCORE_ORDER = "total DESC, accuracy DESC, pp DESC, id"
+# Renamed native charts share a PP slot. An unranked copy cannot displace a ranked play.
+CHART_POSITION = f"""row_number() OVER (
+    PARTITION BY s.player COLLATE NOCASE, coalesce(c.identity,s.map)
+    ORDER BY coalesce(c.native_ranked OR c.ranked,0) DESC, {BEST_SCORE_ORDER})"""
+
 
 def mania_mod_multiplier(mods):
     multiplier = 1.0
@@ -146,12 +153,3 @@ def award_medals(db, player, score_id=None):
 def award_ranked_chart_medals(db, map_hash):
     for player, in db.execute("SELECT DISTINCT player COLLATE NOCASE FROM scores WHERE map=?", (map_hash,)):
         award_medals(db, player)
-
-
-def update_ranked_revision(db, map_hash, ranked):
-    previously_ranked, = db.execute("SELECT ranked FROM chart_pp WHERE map=?", (map_hash,)).fetchone()
-    db.execute("UPDATE chart_pp SET ranked=? WHERE map=?", (ranked, map_hash))
-    db.execute("UPDATE scores SET pp=base_pp * convert_factor * ? WHERE map=?", (CONVERSION_MULTIPLIER if ranked else 0, map_hash))
-
-    if ranked and not previously_ranked:
-        award_ranked_chart_medals(db, map_hash)

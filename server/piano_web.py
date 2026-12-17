@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from threading import Event, Thread
 
-from piano_pp import GRADE_SQL, key_factor
+from piano_pp import CHART_POSITION, GRADE_SQL, key_factor
 
 GROUPS = [(21, 35), (36, 50), (51, 65), (66, 88)]
 WINDOWS = {"1h": 3600, "24h": 86400, "7d": 604800}
@@ -47,20 +47,24 @@ def standings(db, query):
         raise ValueError
     extended = "scope" in query
     detailed = extended or query.get("details") == ["1"]
-    chart_stats = f",count(*) AS plays,sum(s.accuracy) AS acc,max({GRADE_SQL}) AS grade" if detailed else ""
+    play_stats = f",s.accuracy,{GRADE_SQL} AS grade" if detailed else ""
+    chart_stats = ",count(*) AS plays,sum(accuracy) AS acc,max(grade) AS grade" if detailed else ""
     player_stats = (",sum(acc)/sum(plays) AS accuracy,sum(plays) AS plays,"
                     "sum(grade=5) AS ss,sum(grade=4) AS s,sum(grade=3) AS a") if detailed else ""
     columns = ",accuracy,plays,ss,s,a" if detailed else ""
     if extended:
-        chart_stats += """,sum(s.total) AS total,max(CASE WHEN c.native_ranked=1 OR c.ranked=1
-                          THEN s.total ELSE 0 END) AS ranked_score,
-                          CASE WHEN alias IS NULL THEN p.user_id END AS user_id"""
+        play_stats += """,s.total,(c.native_ranked OR c.ranked) AS ranked,
+                         CASE WHEN alias IS NULL THEN p.user_id END AS user_id"""
+        chart_stats += ",sum(total) AS total,max(CASE WHEN ranked THEN total ELSE 0 END) AS ranked_score,user_id"
         player_stats += ",sum(total) AS total,sum(ranked_score) AS ranked_score,max(user_id) AS user_id"
         columns += ",total,ranked_score,user_id"
-    totals = f"""WITH best AS (
-        SELECT coalesce(alias,s.player) COLLATE NOCASE AS name, (SELECT color FROM name_colors WHERE player=s.player) AS name_color, p.country, coalesce(c.identity,s.map) AS chart, max(s.pp) AS best_pp{chart_stats}
+    totals = f"""WITH attempts AS (
+        SELECT s.player,alias,p.country,coalesce(c.identity,s.map) AS chart,s.pp,{CHART_POSITION} AS position{play_stats}
         FROM scores s LEFT JOIN chart_pp c USING(map) LEFT JOIN players p ON p.name=s.player LEFT JOIN aliases ON owner=s.player
-        {filters} GROUP BY s.player COLLATE NOCASE, chart),
+        {filters}), best AS (
+        SELECT coalesce(alias,s.player) COLLATE NOCASE AS name, (SELECT color FROM name_colors WHERE player=s.player) AS name_color,
+               country,chart,sum(CASE WHEN position=1 THEN pp ELSE 0 END) AS best_pp{chart_stats}
+        FROM attempts s GROUP BY s.player COLLATE NOCASE,chart),
         totals AS (SELECT name,name_color,country,sum(best_pp) AS pp{player_stats} FROM best GROUP BY name COLLATE NOCASE)"""
     if scope == "country":
         select = """SELECT country,count(*),sum(plays),sum(ranked_score),sum(pp) FROM totals

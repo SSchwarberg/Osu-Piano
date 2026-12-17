@@ -33,7 +33,7 @@ OSU_PIANO_SERVER_URL=http://127.0.0.1:42780/v1/ dotnet run --project lazer/osu.D
 
 Restart the client without the override to return to the default service. Pending scores are separate for each server and account.
 
-The [rankings page](http://127.0.0.1:42780/rankings) lists 50 players per page. Combine country and key-count filters and share the resulting URL. Within a selection, each player's best PP per chart counts. The [native map catalog](http://127.0.0.1:42780/maps) supports title, artist, rank status and star filters.
+The [rankings page](http://127.0.0.1:42780/rankings) lists 50 players per page. Combine country and key-count filters and share the resulting URL. Within a selection, each ranked chart contributes the PP of the player's highest score. Accuracy breaks score ties, followed by PP. The [native map catalog](http://127.0.0.1:42780/maps) supports title, artist, rank status and star filters.
 
 ## Privacy and upgrades
 
@@ -103,7 +103,7 @@ The set row shows mixed states when difficulties differ. **Downloads** counts co
 
 ### Score library
 
-The overview counts stored scores, known users and saved replays. Only the global top 50 replays per revision are retained, including after migrating older databases. If a lower score moves up after a deletion, the server can restore a discarded replay only when it receives the identical score again.
+The overview counts stored scores, known users and saved replays. Only the personal bests of the top 50 players per revision are eligible for replay storage. Upgrading discards other replays and preserves all score summaries. If a lower score moves up after a deletion, the server can restore a discarded replay only when it receives the identical score again.
 
 ### Score-only uploads
 
@@ -111,7 +111,7 @@ Review scores for revisions outside the native catalog. **Exclude from review** 
 
 ### Players & scores
 
-Find an account and choose **Manage**. The score table shows the best PP play for each difficulty, breaking ties by score. Click a heading to sort all results and click again to reverse the order.
+Find an account and choose **Manage**. The score table shows the highest score per difficulty, preferring ranked copies of the same chart. Click a heading to sort all results and click again to reverse the order.
 
 - **Purge** removes a score and replay. **Purge all scores** removes all plays for that account. The server recalculates medals and rejects resubmission of deleted score IDs. New plays can still be submitted.
 - **Save changes** applies a public alias and optional name color to rankings and replay responses. Clear the alias to restore the account name. Administrators retain the account mapping. Existing backups follow their own retention policies.

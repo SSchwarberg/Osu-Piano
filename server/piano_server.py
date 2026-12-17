@@ -27,7 +27,8 @@ import piano_releases as releases
 import piano_moderation as moderation
 from piano_web import Monitor, WINDOWS, authorised, change_admin_password, category, standings
 from piano_live import LiveSessions
-from piano_pp import CONVERSION_MULTIPLIER, mania_mod_multiplier, describe_chart, key_factor, GRADED_PLAYS, award_medals, award_ranked_chart_medals, update_ranked_revision
+from piano_pp import (BEST_SCORE_ORDER, CHART_POSITION, CONVERSION_MULTIPLIER, GRADED_PLAYS,
+                      award_medals, award_ranked_chart_medals, describe_chart, key_factor, mania_mod_multiplier)
 
 # Existing deployments can supply a local report provider.
 if os.environ.get("PIANO_BACKUP_REPORT"):
@@ -107,8 +108,7 @@ def validate_replay(score):
 
 
 def in_top_50(db, score):
-    return bool(db.execute("""SELECT 1 FROM (SELECT id FROM scores WHERE map=?
-                            ORDER BY total DESC,accuracy DESC,id LIMIT 50) WHERE id=?""",
+    return bool(db.execute(f"SELECT 1 FROM ({moderation.leaderboard_ids()}) WHERE id=?",
                            (score["map"].lower(), score["id"])).fetchone())
 
 
@@ -160,9 +160,10 @@ def store_player(db, player):
                (name, country, user_id, team_id, "teamId" in player))
 
 
-PROFILE_RANKS = """WITH best AS (SELECT player COLLATE NOCASE AS name, coalesce(chart_pp.identity,scores.map) AS revision, max(pp) AS pp
-                      FROM scores LEFT JOIN chart_pp USING(map) GROUP BY player COLLATE NOCASE, revision),
-        totals AS (SELECT name, sum(pp) AS pp FROM best GROUP BY name COLLATE NOCASE),
+PROFILE_RANKS = f"""WITH plays AS (
+        SELECT s.player COLLATE NOCASE AS name, s.pp, {CHART_POSITION} AS position
+        FROM scores s LEFT JOIN chart_pp c USING(map)),
+        totals AS (SELECT name, sum(pp) AS pp FROM plays WHERE position=1 GROUP BY name COLLATE NOCASE),
         ranks AS (SELECT name, pp, country, rank() OVER (ORDER BY pp DESC) AS global_rank,
                   rank() OVER (PARTITION BY country ORDER BY pp DESC) AS country_rank
                   FROM totals LEFT JOIN players USING(name))"""
@@ -216,9 +217,9 @@ def profile_stats(db, player):
                 for title, difficulty, artist, map_hash, total, accuracy, pp, grade, date, mods in rows]
 
     recent = score_list("SELECT * FROM plays", "julianday(date) DESC,id")
-    best = score_list("""SELECT * FROM (
-        SELECT *, row_number() OVER (PARTITION BY chart ORDER BY pp DESC,total DESC,id) AS choice
-        FROM plays WHERE pp>0) WHERE choice=1""", "pp DESC,total DESC,id")
+    best = score_list(f"""SELECT * FROM (
+        SELECT *, row_number() OVER (PARTITION BY chart ORDER BY coalesce(ranked,0) DESC, {BEST_SCORE_ORDER}) AS choice
+        FROM plays) WHERE choice=1 AND pp>0""", "pp DESC,total DESC,id")
     monthly = db.execute("""SELECT strftime('%Y-%m-01',json_extract(summary,'$.date')) AS month,count(*)
                             FROM scores WHERE player=? COLLATE NOCASE GROUP BY month ORDER BY month""", (player,))
     months = {month: count for month, count in monthly if month}
@@ -317,6 +318,7 @@ def apply_native_rank(db, map_hash, ranked, reconstruct=True):
         raise ValueError("Unknown native chart. Supply the exact chart file or a hash from --list-native.")
     db.execute("UPDATE chart_pp SET native_ranked=? WHERE map=?", (ranked, map_hash))
     db.execute("UPDATE scores SET pp=base_pp * ? WHERE map=?", (row[0] if ranked else 0, map_hash))
+    moderation.prune(db, map_hash)
     if ranked:
         if reconstruct:
             packages.ensure_download(db, map_hash)
@@ -402,11 +404,11 @@ def initialise(path):
         db.execute("""CREATE TABLE IF NOT EXISTS scores (
             id TEXT PRIMARY KEY, map TEXT NOT NULL, player TEXT NOT NULL, total INTEGER NOT NULL,
             accuracy REAL NOT NULL, pp REAL NOT NULL, replay BLOB NOT NULL)""")
-        db.execute("CREATE INDEX IF NOT EXISTS ranking ON scores(map, total DESC, accuracy DESC, id)")
         db.execute("""CREATE TABLE IF NOT EXISTS players (
                    name TEXT PRIMARY KEY COLLATE NOCASE, country TEXT NOT NULL, user_id INTEGER NOT NULL)""")
         db.execute("CREATE TABLE IF NOT EXISTS charts (map TEXT PRIMARY KEY, content BLOB NOT NULL)")
         db.execute("BEGIN IMMEDIATE")
+        db.execute(f"CREATE INDEX IF NOT EXISTS chart_bests ON scores(map,player COLLATE NOCASE,{BEST_SCORE_ORDER})")
         db.execute("CREATE INDEX IF NOT EXISTS profile_scores ON scores(player COLLATE NOCASE,map,pp)")
         db.execute("CREATE TABLE IF NOT EXISTS chart_labels (map TEXT PRIMARY KEY, title TEXT, difficulty TEXT)")
         if "artist" not in {row[1] for row in db.execute("PRAGMA table_info(chart_labels)")}:
@@ -1006,7 +1008,7 @@ class Handler(BaseHTTPRequestHandler):
             if policy != "native" and "sourceOnlineId" in score and (online_id is None or online_id <= 0):
                 return self.reply(403, "Unsubmitted conversions do not accept scores.")
             if policy == "loved":
-                update_ranked_revision(db, revision, True)
+                moderation.update_ranked_revision(db, revision, True)
                 db.execute("UPDATE chart_pp SET status_source='Loved · Community report' WHERE map=?", (revision,))
                 policy = "ranked"
             if policy not in ("native","ranked"):
@@ -1288,7 +1290,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, profile(db, moderation.public_owner(db, unquote(match[1]))))
             if match := re.fullmatch(f"/v1/maps/({MAP})/scores(?:/(friends|team))?", url.path):
                 db.row_factory = sqlite3.Row
-                filters = ["map=?"]
+                filters = []
                 args = [match[1].lower()]
                 query = parse_qs(url.query, keep_blank_values=True)
                 if match[2] == "friends":
@@ -1315,11 +1317,12 @@ class Handler(BaseHTTPRequestHandler):
                                     json_each(coalesce(nullif(json_extract(summary,'$.modsJson'),''),'[]'))
                                     ORDER BY acronym)) = ?""")
                     args.append(query["mods"][0])
-                rows = db.execute("""SELECT id, coalesce(alias,player) AS player, total, accuracy, pp, summary, country,
+                winners = moderation.leaderboard_ids(filters)
+                rows = db.execute(f"""SELECT id, coalesce(alias,player) AS player, total, accuracy, pp, summary, country,
                                   CASE WHEN alias IS NULL THEN user_id END AS userId, length(replay)>0 AS hasReplay,
                                   (SELECT color FROM name_colors WHERE name_colors.player=scores.player) AS nameColor
-                                  FROM scores LEFT JOIN players ON players.name=scores.player LEFT JOIN aliases ON owner=scores.player WHERE """
-                                  + " AND ".join(filters) + " ORDER BY total DESC, accuracy DESC, id LIMIT 50", args)
+                                  FROM scores LEFT JOIN players ON players.name=scores.player LEFT JOIN aliases ON owner=scores.player
+                                  WHERE id IN ({winners}) ORDER BY total DESC, accuracy DESC, id""", args)
                 entries = []
                 for row in rows:
                     entry = dict(row)

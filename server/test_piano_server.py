@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch
 import piano_moderation as moderation
 from piano_server import Handler, initialise, set_native_rank
 from piano_live import LiveSessions
-from piano_pp import key_factor, update_ranked_revision
+from piano_pp import key_factor
 
 
 class QuietHandler(Handler):
@@ -205,9 +205,32 @@ class ScoreServiceTest(unittest.TestCase):
         initialise(self.server.database)
         initialise(self.server.database)
         with closing(sqlite3.connect(self.server.database)) as db:
-            self.assertEqual(moderation.counts(db),dict(scores=55,users=1,replays=50))
-            self.assertEqual(db.execute("SELECT min(total) FROM scores WHERE length(replay)>0").fetchone()[0],5)
-            self.assertEqual(db.execute("SELECT count(*) FROM scores WHERE length(fingerprint)=32").fetchone()[0],5)
+            self.assertEqual(moderation.counts(db),dict(scores=55,users=1,replays=1))
+            self.assertEqual(db.execute("SELECT min(total) FROM scores WHERE length(replay)>0").fetchone()[0],54)
+            self.assertEqual(db.execute("SELECT count(*) FROM scores WHERE length(fingerprint)=32").fetchone()[0],54)
+
+    def test_upgrade_keeps_one_replay_per_player_and_all_summaries(self):
+        self.known_fixture_maps()
+        winner = self.play
+        self.api("scores", winner)
+        # Reproduce the previous top 50 policy, including a stored compact upload fingerprint.
+        old = dict(winner, id=str(uuid.uuid4()), player=winner["player"].upper(), total=100)
+        signature = moderation.fingerprint([100, old])
+        with closing(sqlite3.connect(self.server.database)) as db, db:
+            db.execute("PRAGMA user_version=4")
+            db.execute("""INSERT INTO scores(id,player,map,total,accuracy,pp,replay,summary,fingerprint)
+                          SELECT ?,?,map,?,accuracy,pp,?,summary,? FROM scores WHERE id=?""",
+                       (old["id"], old["player"], old["total"], zlib.compress(json.dumps(old).encode()),
+                        signature, winner["id"]))
+        initialise(self.server.database)
+        initialise(self.server.database)
+        board, = self.api(f"maps/{winner['map']}/scores")
+        self.assertEqual(board["id"], winner["id"])
+        self.assertTrue(board["hasReplay"])
+        self.assertEqual(self.api("players/Piano%20player/stats")["playCount"], 2)
+        with closing(sqlite3.connect(self.server.database)) as db:
+            self.assertEqual(db.execute("SELECT length(replay),fingerprint FROM scores WHERE id=?",
+                                        (old["id"],)).fetchone(), (0, signature))
 
     def test_score_upload_requires_account_id_and_reserves_known_names(self):
         self.known_fixture_maps()
@@ -487,7 +510,7 @@ class ScoreServiceTest(unittest.TestCase):
                 self.assertEqual(self.status, 200 if active else 404)
             index_existing_packs(self.server.database,self.server.song_packs)
             self.assertEqual(len(maps()["rows"]), 2)
-            self.assertEqual(len(self.api("maps/"+revision+"/scores")),2)
+            self.assertEqual(len(self.api("maps/"+revision+"/scores")),1)
 
     def test_submission_policy_and_score_only_review(self):
         native = self.native(6)
@@ -642,7 +665,7 @@ class ScoreServiceTest(unittest.TestCase):
                     VALUES (?,?,?,?,?,?,0.9,'{"date":"2026-01-01"}')""", (score_id, chart, player, pp, total, replay))
 
             db.execute("UPDATE chart_pp SET identity=? WHERE map=?", (charts[0], charts[-1]))
-            play("lower-pp", charts[0], 5, 999, b"replay")
+            play("higher-pp", charts[0], 12, 499, b"replay")
             play("lower-total", charts[0], 9, 400)
             play("winner", charts[-1], 9, 500)
             play("other-player", charts[0], 10, 1000, player="Other")
@@ -662,7 +685,7 @@ class ScoreServiceTest(unittest.TestCase):
                         values = [r[3 if column == "total" else 7] for r in rows]
                         self.assertEqual(values, sorted(values, reverse=direction == "desc"))
             self.assertFalse(scores(scope="replay")["rows"])
-            self.assertFalse(scores(term="lower-pp")["rows"])
+            self.assertFalse(scores(term="higher-pp")["rows"])
 
     def test_catalogue_only_links_published_installable_assets(self):
         def release(tag, asset, draft=False):
@@ -926,7 +949,7 @@ class ScoreServiceTest(unittest.TestCase):
         original = self.approve(self.native(25))
         self.api("scores", dict(original, accuracy=.98, hits=[4, 6, 0, 0, 0, 0]))
         variant = self.publish(self.native(25, title="Renamed difficulty"))
-        self.api("scores", dict(variant, accuracy=.8))
+        self.api("scores", dict(variant, accuracy=.8, total=99999))
         for day in range(1, 8):
             self.api("scores", dict(self.play, id=str(uuid.uuid4()), accuracy=.95, hits=[8, 1, 1, 0, 0, 0],
                                     date=f"2026-12-0{day}T10:00:00Z", total=day))
@@ -1008,9 +1031,12 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.api("players/Piano%20player/medals"), medals)
 
     def test_total_play_time_backfill_rates_and_retries(self):
-        self.known_fixture_maps()
-        for mods in ([], [{"acronym": "HT"}], [{"acronym": "DT", "settings": {"speed_change": 2}}]):
-            score = dict(self.play, id=str(uuid.uuid4()), modsJson=json.dumps(mods),
+        # Legacy play-time backfill requires a retained replay for every fixture.
+        revisions = [letter * 64 for letter in "abc"]
+        self.known_fixture_maps(revisions)
+        rates = ([], [{"acronym": "HT"}], [{"acronym": "DT", "settings": {"speed_change": 2}}])
+        for revision, mods in zip(revisions, rates):
+            score = dict(self.play, map=revision, id=str(uuid.uuid4()), modsJson=json.dumps(mods),
                          frames=[dict(time=-2000, lanes=[]), dict(time=60000, lanes=[])])
             self.api("scores", score)
             self.api("scores", score)
@@ -1054,7 +1080,7 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.status, 400)
         with closing(sqlite3.connect(self.server.database)) as db:
             self.assertEqual(db.execute("SELECT length(replay), play_ms FROM scores").fetchone(), (0, 1111))
-        shared = dict(score, id=str(uuid.uuid4()), replayKey=uuid.uuid4().hex)
+        shared = dict(score, id=str(uuid.uuid4()), total=score["total"] + 1, replayKey=uuid.uuid4().hex)
         self.api("scores", dict(shared, replay=recording))
         self.assertEqual(self.status, 409)
         self.assertTrue(self.api("scores", shared)["needsReplay"])
@@ -1133,7 +1159,8 @@ class ScoreServiceTest(unittest.TestCase):
         low = dict(self.play,total=0,id=str(uuid.uuid4()))
         self.api("scores",low)
         for total in range(1,51):
-            self.api("scores", dict(self.play, total=total, id=str(uuid.uuid4())))
+            self.api("scores", dict(self.play, player=f"Player {total}", total=total, id=str(uuid.uuid4())))
+        self.api("scores", dict(self.play, player="Player 50", total=49, id=str(uuid.uuid4())))
         self.api("replays/"+low["id"])
         self.assertEqual(self.status,404)
         self.api("scores",low)
@@ -1141,7 +1168,7 @@ class ScoreServiceTest(unittest.TestCase):
         self.api("scores",dict(low,total=1))
         self.assertEqual(self.status,409)
         with closing(sqlite3.connect(self.server.database)) as db:
-            self.assertEqual(moderation.counts(db),dict(users=1,scores=51,replays=50))
+            self.assertEqual(moderation.counts(db),dict(users=51,scores=52,replays=50))
         self.api("scores", dict(self.play, map="b"*64))
         rows = self.api(f"maps/{self.play['map']}/scores")
         self.assertEqual([row["total"] for row in rows], list(range(50, 0, -1)))
@@ -1172,6 +1199,49 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.api(f"maps/{self.play['map']}/scores?mods="), [])
         self.assertEqual(self.api("replays/" + board[0]["id"]), self.play)
 
+    def test_leaderboard_and_pp_use_the_same_personal_best(self):
+        winner = self.approve(self.native(25))
+        lower = dict(winner, id=str(uuid.uuid4()), total=12000, modsJson="[]")
+        lower_pp = self.api("scores", lower)["pp"]
+        pp = self.api("scores", winner)["pp"]
+        self.assertGreater(lower_pp, pp)
+        self.assertGreater(pp, 0)
+        tied = dict(winner, id=str(uuid.uuid4()), accuracy=.99, modsJson="[]")
+        self.api("scores", tied)
+        other = dict(winner, player="Other", id=str(uuid.uuid4()), total=11000)
+        self.api("scores", other)
+        board = f"maps/{winner['map']}/scores"
+        self.assertEqual([row["id"] for row in self.api(board)], [winner["id"], other["id"]])
+        filtered, = self.api(board + "?mods=")
+        self.assertEqual(filtered["id"], tied["id"])
+        self.assertFalse(filtered["hasReplay"])
+        self.api("replays/" + lower["id"])
+        self.assertEqual(self.status, 404)
+        stats = self.api("players/Piano%20player/stats")
+        self.assertEqual(stats["playCount"], 3)
+        self.assertEqual(len(stats["recentScores"]), 3)
+        self.assertEqual(stats["pp"], pp)
+        best, = stats["bestPerformances"]
+        self.assertEqual((best["total"], best["pp"]), (winner["total"], pp))
+        for query in ("", "&details=1", "&scope=performance", "&scope=score"):
+            row, = self.api("rankings?username=Piano" + query)["rows"]
+            self.assertEqual(row[3], pp)
+
+    def test_zero_pp_best_and_fallback_after_removal(self):
+        first = self.approve(self.native(25))
+        pp = self.api("scores", first)["pp"]
+        self.assertGreater(pp, 0)
+        higher = dict(first, id=str(uuid.uuid4()), total=15000, modsJson='[{"acronym":"HR"}]')
+        self.assertEqual(self.api("scores", higher)["pp"], 0)
+        stats = self.api("players/Piano%20player/stats")
+        self.assertEqual(stats["pp"], 0)
+        self.assertEqual(stats["bestPerformances"], [])
+        self.assertEqual(self.api("rankings")["rows"][0][3], 0)
+        self.assertEqual(self.admin(dict(action="purge-score", owner=first["player"], value=higher["id"])), {})
+        row, = self.api(f"maps/{first['map']}/scores")
+        self.assertEqual(row["id"], first["id"])
+        self.assertEqual(self.api("players/Piano%20player/rank")["pp"], pp)
+
     def test_personal_pp_counts_only_best_play_per_map(self):
         original = self.approve(self.native(24))
         pp = self.api("scores", original)["pp"]
@@ -1200,7 +1270,7 @@ class ScoreServiceTest(unittest.TestCase):
         with closing(sqlite3.connect(self.server.database)) as db, db:
             checksum, = db.execute("SELECT checksum FROM chart_pp").fetchone()
             self.assertEqual(checksum, hashlib.md5(raw.encode()).hexdigest())
-            update_ranked_revision(db, score["map"], True)
+            moderation.update_ranked_revision(db, score["map"], True)
         base = 8 * 2**2.2 * (1 + .1 * 10 / 1500) * .75
         self.assertAlmostEqual(self.api("scores", score)["pp"], base * .8119402985 * .75)
         for keys in (20, 40, 60, 80, 88):
@@ -1218,7 +1288,7 @@ class ScoreServiceTest(unittest.TestCase):
         converted["sourceRanked"] = True
         self.api("scores", converted)
         with closing(sqlite3.connect(self.server.database)) as db, db:
-            update_ranked_revision(db, converted["map"], True)
+            moderation.update_ranked_revision(db, converted["map"], True)
             db.execute("UPDATE chart_pp SET native_factor=0")
             db.execute("UPDATE scores SET convert_factor=0, pp=0")
             db.execute("PRAGMA user_version=2")
@@ -1257,7 +1327,7 @@ class ScoreServiceTest(unittest.TestCase):
         with closing(sqlite3.connect(self.server.database)) as db, db:
             set_native_rank(db, score["map"], False)
         rows = self.api(f"maps/{score['map']}/scores")
-        self.assertEqual([r["pp"] for r in rows], [0, 0])
+        self.assertEqual([r["pp"] for r in rows], [0])
         self.assertEqual(self.api("players/Piano%20player/rank")["pp"], 0)
 
     def test_upgrade_removes_automatic_native_pp_only(self):
@@ -1370,8 +1440,15 @@ class ScoreServiceTest(unittest.TestCase):
         score["sourceRanked"] = upload["sourceRanked"] = True
         original = self.api("scores", upload)
         self.assertEqual(self.api("scores", score), original)
-        self.assertEqual(self.api("scores", dict(upload, id=str(uuid.uuid4()))), original)
-        self.assertEqual(self.api("replays/" + score["id"]), score)
+        retry_id = str(uuid.uuid4())
+        self.assertEqual(self.api("scores", dict(upload, id=retry_id)), original)
+        # Identical results use the same deterministic ID tie-break for the board and replay.
+        winner, other = sorted([score["id"], retry_id])
+        row, = self.api(f"maps/{score['map']}/scores")
+        self.assertEqual(row["id"], winner)
+        self.assertEqual(self.api("replays/" + winner), dict(score, id=winner))
+        self.api("replays/" + other)
+        self.assertEqual(self.status, 404)
         with closing(sqlite3.connect(self.server.database)) as db:
             rows = db.execute("SELECT map, content FROM charts").fetchall()
             self.assertEqual([(key, zlib.decompress(blob)) for key, blob in rows], [(score["map"], chart)])
