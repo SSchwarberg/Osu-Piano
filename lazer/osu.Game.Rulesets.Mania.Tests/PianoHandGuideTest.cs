@@ -2,6 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Timing;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Piano.Skinning;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Piano;
@@ -13,6 +14,24 @@ namespace osu.Game.Rulesets.Mania.Tests;
 [TestFixture]
 public class PianoHandGuideTest
 {
+    [Test]
+    public void SongCardUsesIndividualTitlesOnlyForPianoPacks()
+    {
+        var info = new BeatmapInfo
+        {
+            Metadata = new BeatmapMetadata { Title = "25K Beginner Classics #1", Source = "MusicXML", Tags = "musicxml piano pack-123" },
+            DifficultyName = "Beginner 4 · In the Hall of the Mountain King"
+        };
+        Assert.That(PrismaHud.PackSongTitle(info), Is.EqualTo("In the Hall of the Mountain King"));
+        info.DifficultyName = "Für Elise";
+        Assert.That(PrismaHud.PackSongTitle(info), Is.EqualTo("Für Elise"));
+        info.Metadata.Tags = "musicxml piano work-123";
+        Assert.That(PrismaHud.PackSongTitle(info), Is.Null);
+        info.Metadata.Tags = "pack-123";
+        info.Metadata.Source = "Other game";
+        Assert.That(PrismaHud.PackSongTitle(info), Is.Null);
+    }
+
     private static PianoBeatmap song(params ManiaHitObject[] notes)
     {
         var map = new PianoBeatmap(PianoProfile.Default);

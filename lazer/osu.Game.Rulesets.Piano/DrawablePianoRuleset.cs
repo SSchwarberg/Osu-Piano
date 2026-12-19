@@ -98,6 +98,13 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         return base.CreateReplayRecorder(score);
     }
 
+    public override void SetReplayScore(Score replayScore)
+    {
+        base.SetReplayScore(replayScore);
+        if (replayScore != null && gameplay?.ScoreProcessor is PianoScoreProcessor score)
+            score.RestorePedalFactor(replayScore.ScoreInfo);
+    }
+
     [Resolved(canBeNull: true)] private GameplayClockContainer? clockContainer { get; set; }
     private FramedBeatmapClock? songClock;
     private PianoHandGuide? guide;
@@ -106,6 +113,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     private MusicXmlKeyboard? keyboard;
     internal MusicXmlKeyboard? PedalKeyboard => pedal == null ? null : keyboard;
     private PianoPedalInput? pedal;
+    private PianoPedalChallenge? challenge;
     [Resolved(canBeNull: true)] private GameHost? host { get; set; }
     private Sample? rewindSound;
     private PianoModStopMotion.Playback? waitForInput => StopMotion ?? adaptive?.Entry;
@@ -132,6 +140,11 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         base.Update();
         pedal?.Update(host, gameplay is { HasCompleted: false, HasQuit: false, HasFailed: false } && !HasReplayLoaded.Value
                             && clockContainer?.IsPaused.Value == false && adaptive?.Pending != true);
+        if (challenge != null && pedal?.Enabled == true && gameplay?.ScoreProcessor is PianoScoreProcessor score)
+        {
+            challenge.Update(FrameStableClock.CurrentTime, pedal.Down);
+            score.SetPedalFactor(challenge.Factor);
+        }
         if (StopMotion == null && guide == null) return;
         if (gameplay == null || clockContainer == null || clockContainer.IsPaused.Value || HasReplayLoaded.Value)
         {
@@ -163,6 +176,11 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         // Discard the abandoned take before recording the replacement inputs.
         recordedScore?.Replay.Frames.RemoveAll(frame => frame.Time >= target);
         StopMotion?.Rewind(target);
+        if (challenge != null && gameplay?.ScoreProcessor is PianoScoreProcessor score)
+        {
+            challenge.Rewind(target);
+            score.SetPedalFactor(challenge.Factor);
+        }
         var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
         bindings.Autoplay?.Rewind(target);
     }
@@ -247,8 +265,10 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
         var map = (PianoBeatmap)Beatmap;
         keyboard = map.CreateKeyboard(() => bindings.MidiVelocity);
-        if (map.Profile.Pedal != PianoPedalMode.Off && !Mods.Any(m => m is ModAutoplay))
+        bool scoredPedal = Mods.Any(m => m is PianoModPedalChallenge);
+        if ((scoredPedal || map.Profile.Pedal != PianoPedalMode.Off) && !Mods.Any(m => m is ModAutoplay))
         {
+            if (scoredPedal) challenge = new PianoPedalChallenge(map);
             pedal = bindings.Pedal = new PianoPedalInput(map.Profile);
             // Non-instrument charts keep their original audio and samples.
             keyboard ??= new MusicXmlKeyboard(map.SamplePitches, () => bindings.MidiVelocity, muteBackingTrack: false) { PedalOnly = true };
@@ -257,7 +277,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         }
         var playfield = new PianoPlayfield(Beatmap.Stages, keyboard);
         if (pedal != null)
-            playfield.AddPedal(new PianoPedalOverlay(keyboard!, map.Profile.Pedal == PianoPedalMode.Guide ? new PianoPedalGuide(map) : null),
+            playfield.AddPedal(new PianoPedalOverlay(keyboard!, map, playfield.Stages[0], challenge),
                 HasReplayLoaded);
         if (Mods.Any(m => m is PianoModHandGuide))
         {
@@ -354,11 +374,15 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
             if (strip != null)
             {
                 bool up = ScrollingInfo.Direction.Value == ScrollingDirection.Up;
-                float height = replay!.Value ? 0 : strip.Height;
-                stage.Height = 1 - height / DrawHeight;
-                stage.Y = (up ? 1 : -1) * height / 2;
-                strip.Alpha = height > 0 ? 1 : 0;
-                strip.Anchor = strip.Origin = up ? Anchor.TopCentre : Anchor.BottomCentre;
+                strip.Alpha = replay!.Value ? 0 : 1;
+                // Only free play has a status strip. Guide cues use the full note area.
+                if (!strip.IsGuide)
+                {
+                    float height = replay.Value ? 0 : strip.Height;
+                    stage.Height = 1 - height / DrawHeight;
+                    stage.Y = (up ? 1 : -1) * height / 2;
+                    strip.Anchor = strip.Origin = up ? Anchor.TopCentre : Anchor.BottomCentre;
+                }
                 strip.X = stage.X;
                 strip.Width = expandedWidth + left + right;
             }

@@ -8,8 +8,8 @@ In desktop osu!(lazer), choose **Settings → Open osu! folder**. Close the game
 
 ## 2. Choose your keyboard
 
-- **Computer keyboard** is active on a fresh install. To switch back to it, open **Settings → Gameplay → osu!piano → Keyboard profiles → Computer keyboard → Use profile**.
-- **MIDI keyboard** users should enable **Settings → Input → MIDI**. Set the instrument to cover C3–C5, then choose **25-key MIDI → Use profile** under **Keyboard profiles**. Middle C is C4.
+- **Computer keyboard** is active on a fresh install. To switch back to it, open **Settings → Gameplay → osu!piano → Keyboard profiles → Computer keyboard → Activate Profile**.
+- **MIDI keyboard** users should enable **Settings → Input → MIDI**. Set the instrument to cover C3–C5, then choose **25-key MIDI → Activate Profile** under **Keyboard profiles**. Middle C is C4.
 
 ## 3. Import the score
 

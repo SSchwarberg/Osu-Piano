@@ -3,17 +3,21 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Rulesets.Piano.Skinning;
 using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
+using osuTK.Input;
 
 namespace osu.Game.Rulesets.Piano;
 
@@ -90,8 +94,27 @@ internal partial class PianoSettings
     private static ProfileButton button(string text, Action action, bool highlight = false) => new(text, action, highlight ? selected : control);
     private static ProfileButton primary(string text, Action action) => new(text, action, accent, panel);
 
+    private partial class ClearPedalKey : OsuButton, IHasTooltip
+    {
+        public LocalisableString TooltipText => "Clear key. MIDI pedal stays enabled.";
+
+        public ClearPedalKey(Action clear)
+        {
+            Anchor = Origin = Anchor.CentreRight;
+            Size = new Vector2(30);
+            BackgroundColour = Color4.Transparent;
+            Action = clear;
+            Add(new SpriteIcon
+            {
+                Anchor = Anchor.Centre, Origin = Anchor.Centre, Icon = FontAwesome.Solid.Times,
+                Size = new Vector2(12), Colour = muted
+            });
+        }
+    }
+
     private partial class ProfileList : RearrangeableListContainer<PianoProfile>
     {
+        private readonly MoveCursor cursor = new();
         private readonly Guid active;
         private readonly Action<PianoProfile> edit;
         private readonly Action<Guid[]> saveOrder;
@@ -102,44 +125,100 @@ internal partial class PianoSettings
             this.edit = edit;
             this.saveOrder = saveOrder;
             RelativeSizeAxes = Axes.X;
-            Height = Math.Min(6, library.Profiles.Length) * 50;
+            Height = Math.Min(6, library.Profiles.Length) * ProfileListItem.RowHeight;
+            AddInternal(cursor);
             Items.AddRange(library.Profiles);
         }
 
-        protected override ScrollContainer<Drawable> CreateScrollContainer() => new OsuScrollContainer();
+        protected override ScrollContainer<Drawable> CreateScrollContainer() => new OsuScrollContainer { ScrollbarOverlapsContent = false };
 
         protected override RearrangeableListItem<PianoProfile> CreateDrawable(PianoProfile item) =>
-            new ProfileListItem(item, item.Id == active, edit, () => Schedule(() => saveOrder(Items.Select(p => p.Id).ToArray())));
+            new ProfileListItem(item, item.Id == active, cursor, edit, () => Schedule(() => saveOrder(Items.Select(p => p.Id).ToArray())));
+    }
+
+    private partial class MoveCursor : CursorContainer
+    {
+        public MoveCursor()
+        {
+            State.Value = Visibility.Hidden;
+            Depth = -100;
+        }
+
+        protected override Drawable CreateCursor() => new SpriteIcon
+        {
+            Icon = FontAwesome.Solid.ArrowsAltV, Size = new Vector2(22), Origin = Anchor.Centre,
+            Colour = Color4.White, Shadow = true
+        };
+    }
+
+    private partial class ProfileGrip : Container, IProvideCursor
+    {
+        public CursorContainer Cursor { get; }
+        public bool ProvidingUserCursor => true;
+        private readonly SpriteIcon bars;
+        private readonly Action<bool> highlight;
+
+        public ProfileGrip(MoveCursor cursor, Action<bool> highlight)
+        {
+            Cursor = cursor;
+            this.highlight = highlight;
+            Width = 24;
+            RelativeSizeAxes = Axes.Y;
+            Child = bars = new SpriteIcon
+            {
+                Icon = FontAwesome.Solid.Bars, Size = new Vector2(12), Colour = muted,
+                Anchor = Anchor.Centre, Origin = Anchor.Centre
+            };
+        }
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            bars.Alpha = 0.25f;
+            return true;
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e) => bars.Alpha = 1;
+
+        protected override bool OnMouseDown(MouseDownEvent e)
+        {
+            if (e.Button == MouseButton.Left) highlight(true);
+            return false; // Let the rearrangeable list handle the drag.
+        }
+
+        protected override void OnMouseUp(MouseUpEvent e)
+        {
+            if (e.Button == MouseButton.Left) highlight(false);
+        }
     }
 
     private partial class ProfileListItem : RearrangeableListItem<PianoProfile>
     {
-        private readonly Container grip;
+        internal const float RowHeight = 46;
+        private readonly ProfileGrip grip;
         private readonly Action dropped;
 
-        public ProfileListItem(PianoProfile profile, bool active, Action<PianoProfile> edit, Action dropped)
+        public ProfileListItem(PianoProfile profile, bool active, MoveCursor cursor, Action<PianoProfile> edit, Action dropped)
             : base(profile)
         {
             this.dropped = dropped;
             RelativeSizeAxes = Axes.X;
-            Height = 46;
-            const float gripWidth = 24;
+            Height = RowHeight;
+            Padding = new MarginPadding { Right = 5 };
+            var highlight = new Container
+            {
+                RelativeSizeAxes = Axes.Both, Masking = true, CornerRadius = 5, Alpha = 0,
+                BorderThickness = 2, BorderColour = mint,
+                Child = new Box { RelativeSizeAxes = Axes.Both, Colour = mint, Alpha = 0.18f }
+            };
             InternalChildren =
             [
-                grip = new Container
-                {
-                    Width = gripWidth, RelativeSizeAxes = Axes.Y,
-                    Child = new SpriteIcon
-                    {
-                        Icon = FontAwesome.Solid.Bars, Size = new Vector2(12), Colour = muted,
-                        Anchor = Anchor.Centre, Origin = Anchor.Centre
-                    }
-                },
+                grip = new ProfileGrip(cursor, held => highlight.Alpha = held ? 1 : 0),
                 new Container
                 {
-                    RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Left = gripWidth },
+                    RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Left = grip.Width },
                     Child = new ProfileRow(profile, active, () => edit(profile))
-                }
+                },
+                highlight
             ];
         }
 
@@ -157,17 +236,18 @@ internal partial class PianoSettings
         public ProfileRow(PianoProfile profile, bool active, Action open)
         {
             RelativeSizeAxes = Axes.X;
-            Height = 46;
+            Height = ProfileListItem.RowHeight;
             Action = open;
             BackgroundColour = active ? selected : control;
             var details = flow(0);
-            details.Width = 0.75f;
             details.Anchor = details.Origin = Anchor.CentreLeft;
-            details.X = 10;
+            details.Padding = new MarginPadding { Left = 10, Right = active ? 76 : 28 };
             var title = label(profile.Name, 17, bold: true);
             title.RelativeSizeAxes = Axes.X;
             details.Add(title);
-            details.Add(label($"{profile.Keys.Length} keys  ·  {(profile.IsMidiPreset ? "MIDI keyboard" : "Custom keys")}", 13, muted));
+            var description = label($"{profile.Keys.Length} keys  ·  {(profile.IsMidiPreset ? "MIDI keyboard" : "Custom keys")}", 13, muted);
+            description.RelativeSizeAxes = Axes.X;
+            details.Add(description);
             Add(details);
             var state = label(active ? "●  Active" : "›", 14, active ? mint : muted, true);
             state.Anchor = state.Origin = Anchor.CentreRight;

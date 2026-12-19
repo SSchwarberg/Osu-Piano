@@ -104,7 +104,7 @@ public sealed class PianoRuleset : Ruleset
         ModType.Automation => [new PianoModAutoplay()],
         ModType.DifficultyReduction => [new ManiaModEasy(), new ManiaModNoFail(), new ManiaModHalfTime(), new ManiaModNoRelease()],
         ModType.DifficultyIncrease => [new ManiaModHardRock(), new MultiMod(new ManiaModSuddenDeath(), new ManiaModPerfect()),
-            new ManiaModDoubleTime(), new MultiMod(new ManiaModFadeIn(), new ManiaModHidden())],
+            new ManiaModDoubleTime(), new MultiMod(new ManiaModFadeIn(), new ManiaModHidden()), new PianoModPedalChallenge()],
         PianoModTraining.Category => [new PianoModStopMotion(), new PianoModAutoplayLeft(), new PianoModAutoplayRight(),
                                       new PianoModHandPositionPreview(), new PianoModAdaptiveLearning()],
         _ => []

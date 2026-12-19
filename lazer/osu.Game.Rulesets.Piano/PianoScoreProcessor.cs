@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mania.Scoring;
@@ -13,6 +15,32 @@ namespace osu.Game.Rulesets.Piano;
 internal sealed partial class PianoScoreProcessor(PianoRuleset ruleset) : ScoreProcessor(ruleset)
 {
     private readonly ManiaScoring mania = new();
+    private PianoModPedalChallenge? pedal;
+
+    public override void ApplyBeatmap(IBeatmap beatmap)
+    {
+        pedal = Mods.Value.OfType<PianoModPedalChallenge>().FirstOrDefault();
+        if (pedal != null) pedal.Factor = 1;
+        base.ApplyBeatmap(beatmap);
+    }
+
+    internal void SetPedalFactor(double factor)
+    {
+        if (pedal == null || pedal.Factor == factor) return;
+        pedal.Factor = factor;
+        // Recalculate the displayed score immediately, including between notes.
+        Mods.TriggerChange();
+    }
+
+    internal void RestorePedalFactor(ScoreInfo info)
+    {
+        // Mania replays contain note lanes only. Recover the recorded penalty
+        // independently of other mods without synthesising any pedal input.
+        if (pedal == null || info.TotalScoreWithoutMods <= 0 || Beatmap.Value == null) return;
+        var calculator = Ruleset.CreateScoreMultiplierCalculator(new ScoreMultiplierContext(Beatmap.Value.BeatmapInfo.Difficulty));
+        double baseline = info.TotalScoreWithoutMods * calculator.CalculateFor(Mods.Value.Where(mod => mod != pedal));
+        if (baseline > 0) SetPedalFactor(Math.Clamp(info.TotalScore / baseline, 0.9, 1));
+    }
 
     protected override IEnumerable<HitObject> EnumerateHitObjects(IBeatmap beatmap) => mania.OrderedObjects(beatmap);
     protected override double GetComboScoreChange(JudgementResult result) => mania.ComboChange(result);
@@ -49,5 +77,6 @@ internal sealed class PianoScoreMultiplierCalculator : ManiaScoreMultiplierCalcu
         Single<PianoModAutoplayRight>(PianoModTraining.ScoreFactor);
         Single<PianoModStopMotion>(PianoModTraining.ScoreFactor);
         Single<PianoModAdaptiveLearning>(PianoModTraining.ScoreFactor);
+        Single<PianoModPedalChallenge>(mod => mod.Factor);
     }
 }

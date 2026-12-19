@@ -29,13 +29,15 @@ Middle C is **C4** (MIDI 60). The supported pitch range is A0–C8 (MIDI 21–10
 
 ### Custom keys
 
-Choose **+ New profile → Custom keys** for any layout from 1 to 88 lanes. Select **Assign in order** and play each input from left to right. For a continuous MIDI range, choose **Learn MIDI range…** and play the lowest and highest notes. Press **Esc** to cancel capture.
+Choose **+ New profile → Custom keys** for any layout from 1 to 88 lanes. Select **Assign in order** and play each input from left to right. For a continuous MIDI range, choose **Assign MIDI Key-Range** and play the lowest and highest notes. Press **Esc** to cancel capture.
 
 Each lane has a **Primary** binding and an optional **Alternate** binding. Either one plays the same note. Select the key name on the left to change its pitch, remove an alternate binding or delete a lane. Each input and pitch can appear only once in a profile. Only assigned lanes appear in the preview and saved profile.
 
 ### Save and switch profiles
 
-**Save only** keeps the current profile active. **Save & use** activates the new one immediately. To switch later, open a saved profile and select **Use profile**. The **•••** menu lets you rename or delete profiles. Deleting the last one restores both starter profiles and activates **Computer keyboard**.
+Drag the three bars beside a profile to reorder the list. The highlighted row moves with you. Reordering keeps the active profile selected.
+
+**Save only** keeps the current profile active. **Save & use** activates the new one immediately. To switch later, open a saved profile and select **Activate Profile**. The **•••** menu lets you rename or delete profiles. Deleting the last one restores both starter profiles and activates **Computer keyboard**.
 
 The ruleset stores saved profiles in `Osu-Piano/profiles.json` under your local application data directory. Edits take effect when you save.
 
@@ -43,12 +45,22 @@ The ruleset stores saved profiles in `Osu-Piano/profiles.json` under your local 
 
 Open the profile you play with, select **Free play** or **Pedal Guide** under **Sustain pedal**, then save. **Off** is the default. Both modes work with existing charts and leave score, accuracy, combo and PP unchanged.
 
-Hold **Space** to try sustain without hardware. Select **Pedal key** to assign another unused key. A MIDI sustain pedal works in both modes with **Settings → Input → MIDI** enabled. **MIDI only** disables the computer key. The switch is down at CC64 values 64–127 and up at 0–63.
+Hold **Space** to try sustain without hardware. Under **Pedal key (optional)**, select the current key or **Assign key** to bind an unused computer key. Select **×** to clear the shortcut and keep MIDI sustain enabled. A MIDI sustain pedal works in both modes with **Settings → Input → MIDI** enabled. The switch is down at CC64 values 64–127 and up at 0–63.
 
 - **Free play** lets you decide when to sustain. Play a note, hold the pedal and release the key. Gold marks the notes that keep ringing. Release the pedal to damp them. A physically held key keeps sounding.
-- **Pedal Guide** adds a scrolling strip. Press when the gold down arrow reaches the white marker, hold through the gold bar and release at the blue up arrow. Suggestions follow the notes, chords and rests in the chart. The guide never presses the pedal for you.
+- **Pedal Guide** moves the cues with the notes. Press when the gold **↓ Pedal** line reaches the keys and release when the cyan **↑ Lift** line gets there. A gold line connects the two cues. On crowded passages you may see only the timing lines. A gold stripe along the keys shows when you are actually pressing the pedal.
 
-Release hold notes on time even while sustaining. The pedal controls live instrument samples. On charts without a live instrument, enabling the pedal adds a piano layer alongside the original audio. Automatic accompaniment and recorded backing tracks keep their own timing. Pedal gestures are local and do not appear in replays.
+The guide looks for broken major and minor chords where sustain can connect an earlier note to a later one. It skips scales, repeated notes and chords that are already held together. Suggestions come from the chart, so some songs have no cues. The guide never presses the pedal for you.
+
+Release hold notes on time even while sustaining. The pedal controls live instrument samples. On charts without a live instrument, enabling the pedal adds a piano layer alongside the original audio. Automatic accompaniment and recorded backing tracks keep their own timing.
+
+### Pedal Challenge
+
+Select **Mods → Difficulty Increase → Pedal Challenge (PC)** to score pedal timing. This turns on the guide for the play and keeps your saved profile unchanged. Use your MIDI sustain pedal or the optional pedal key (**Space** by default).
+
+Press within 180 ms of the gold line, hold continuously and lift within 180 ms of the cyan line. Up to 10% of the score depends on the pedal. Each passage gives equal credit for the press and the matching lift. Holding through the whole song earns no pedal credit. A chart with no eligible cues keeps its normal score. Note accuracy, combo and PP calculations stay unchanged.
+
+Replays use the recorded score adjustment. Individual pedal gestures remain local.
 
 ## How a chart picks a profile
 

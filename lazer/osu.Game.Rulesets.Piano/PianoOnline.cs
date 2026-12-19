@@ -88,7 +88,7 @@ internal sealed record PianoSubmission(Guid Id, string Map, string Player, long 
         {
             PreferWhiteKeys = true, MiddleKeyOnRight = true, SpaceRepeats = true,
             // Total already includes every mod. Let the server check the training ceiling once.
-            UnmodifiedTotal = info.Mods.Any(m => m is PianoModTraining { Ranked: false }) ? info.TotalScoreWithoutMods : null
+            UnmodifiedTotal = info.Mods.Any(m => m is PianoModTraining { Ranked: false } or PianoModPedalChallenge) ? info.TotalScoreWithoutMods : null
         };
     }
 
@@ -98,7 +98,7 @@ internal sealed record PianoSubmission(Guid Id, string Map, string Player, long 
     {
         var info = new ScoreInfo(map, ruleset)
         {
-            ID = Id, User = new APIUser { Username = Player }, TotalScore = Total, Accuracy = Accuracy,
+            ID = Id, User = new APIUser { Username = Player }, TotalScore = Total, TotalScoreWithoutMods = UnmodifiedTotal ?? 0, Accuracy = Accuracy,
             MaxCombo = Combo, Date = Date, PP = pp, ModsJson = ModsJson,
             Statistics = Judgements.Zip(Hits).ToDictionary(pair => pair.First, pair => pair.Second)
         };
@@ -224,7 +224,8 @@ internal static class PianoOnline
             _ => throw new InvalidDataException("Unknown score submission policy.")
         };
 
-    private sealed record Policy([property: JsonPropertyName("policy")] string PolicyName, bool NeedsChart, bool TrainingScores = false, bool RankedGuides = false);
+    private sealed record Policy([property: JsonPropertyName("policy")] string PolicyName, bool NeedsChart, bool TrainingScores = false,
+                                 bool RankedGuides = false, bool PedalChallenge = false);
 
     private static async Task<byte[]?> readChart(string revision, BeatmapManager? beatmaps, WorkingBeatmap? map)
     {
@@ -272,7 +273,8 @@ internal static class PianoOnline
                 if (score.Map.Length != 64 || !score.Map.All(Uri.IsHexDigit)) continue;
                 string route = $"maps/{score.Map.ToLowerInvariant()}/submission-policy?details=1";
                 bool guides = score.ModsJson.Contains("\"HPP\"") || score.ModsJson.Contains("\"HMG\"");
-                if (score.UnmodifiedTotal.HasValue || guides) route += "&training=1";
+                bool pedalChallenge = score.ModsJson.Contains("\"PC\"");
+                if (score.UnmodifiedTotal.HasValue || guides || pedalChallenge) route += "&training=1";
                 if (PianoPrivacy.Current != grant) return;
                 var policy = await Client.GetFromJsonAsync<Policy>(score.SourceLoved ? route + "&source=loved" : route).ConfigureAwait(false)
                              ?? throw new InvalidDataException("Missing submission policy.");
@@ -284,6 +286,7 @@ internal static class PianoOnline
                     if (score.UnmodifiedTotal.HasValue && !policy.TrainingScores) continue;
                     // Older servers apply an irreversible quarter-score penalty to visual guides.
                     if (guides && !policy.RankedGuides) continue;
+                    if (pedalChallenge && !policy.PedalChallenge) continue;
                     byte[]? chart = policy.NeedsChart ? await readChart(score.Map, beatmaps, map).ConfigureAwait(false) : null;
                     if (policy.NeedsChart && chart == null) continue;
                     var result = await send(api, grant, score with { Chart = chart }).ConfigureAwait(false);

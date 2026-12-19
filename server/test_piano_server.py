@@ -269,6 +269,23 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertAlmostEqual(self.api("scores", dict(score, id=str(uuid.uuid4()),
                                modsJson='[{"acronym":"HPP"},{"acronym":"NF"}]'))["pp"], normal_pp * .75)
 
+    def test_pedal_challenge_preserves_client_penalty_and_normal_note_pp(self):
+        score = dict(self.approve(self.native(25)), modsJson="[]")
+        route = f"maps/{score['map']}"
+        self.assertTrue(self.api(route + "/submission-policy?details=1&training=1")["pedalChallenge"])
+        normal_pp = self.api("scores", score)["pp"]
+        play = dict(score, id=str(uuid.uuid4()), total=950000, unmodifiedTotal=1000000, modsJson='[{"acronym":"PC"}]', player="Pedal")
+        replay = {k: play.pop(k) for k in ("frames", "pitches")}
+        play.update(keyCount=len(replay["pitches"]), elapsedMs=0, replayKey=uuid.uuid4().hex)
+        result = self.api("scores", play)
+        self.assertAlmostEqual(result["pp"], normal_pp)
+        self.assertTrue(result["needsReplay"])
+        self.api("scores", dict(play, replay=replay))
+        recording = self.api("replays/" + play["id"])
+        self.assertEqual((recording["total"], recording["unmodifiedTotal"]), (950000, 1000000))
+        row, = self.api(route + "/scores?mods=PC")
+        self.assertEqual(row["total"], 950000)
+
     def test_training_is_visible_with_reduced_score_and_zero_pp(self):
         score = self.approve(self.native(25))
         route = f"maps/{score['map']}/scores"

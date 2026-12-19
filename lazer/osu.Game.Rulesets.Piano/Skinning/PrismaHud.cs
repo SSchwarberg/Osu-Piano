@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
+using osu.Game.Beatmaps;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.Containers;
@@ -20,6 +21,7 @@ using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD.JudgementCounter;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Components;
 using osuTK;
 using osuTK.Graphics;
 
@@ -119,12 +121,19 @@ internal partial class PrismaHud : SkinProvidingContainer
     }
 
     [BackgroundDependencyLoader]
-    private void load(SkinManager skins, IBindable<IReadOnlyList<Mod>> mods)
+    private void load(SkinManager skins, IBindable<IReadOnlyList<Mod>> mods, IBindable<WorkingBeatmap> beatmap)
     {
         hudSkin = new HudSkin(skins);
         SetSources([hudSkin]);
         var layout = hudSkin.LayoutInfos[GlobalSkinnableContainers.MainHUDComponents].DrawableInfo["piano"];
-        AddRange(layout.Select(i => i.CreateInstance()));
+        string? song = PackSongTitle(beatmap.Value.BeatmapInfo);
+        foreach (var item in layout)
+        {
+            if (song != null && item.Type == typeof(BeatmapAttributeText) && item.Settings.GetValueOrDefault("template") as string == "{Title}")
+                Add(createPackTitle(song, item.Position));
+            else
+                Add(item.CreateInstance());
+        }
         hitResults = Children.OfType<JudgementCounterDisplay>().Single();
         hitResultsCentreOffset = hitResults.Y;
         hitResults.Anchor = Anchor.TopRight;
@@ -224,7 +233,7 @@ internal partial class PrismaHud : SkinProvidingContainer
             });
         }
 
-        if (mods.Value.Any(m => m is PianoModTraining))
+        if (mods.Value.Any(showModIcon))
         {
             trainingIcons = CreateTrainingIcons(mods.Value);
             Add(trainingIcons);
@@ -236,6 +245,48 @@ internal partial class PrismaHud : SkinProvidingContainer
         Add(rightTab = new SidebarTab(false));
     }
 
+    internal static string? PackSongTitle(BeatmapInfo info)
+    {
+        // MusicXmlSong puts the individual title in Version only for song packs.
+        if (info.Metadata.Source != "MusicXML" || !info.Metadata.Tags.Split(' ').Any(t => t.StartsWith("pack-", StringComparison.Ordinal)))
+            return null;
+        string version = info.DifficultyName;
+        int separator = version.IndexOf(" · ", StringComparison.Ordinal);
+        string song = (separator < 0 ? version : version[(separator + 3)..]).Trim();
+        return song.Length == 0 ? null : song;
+    }
+
+    private static Container createPackTitle(string song, Vector2 position)
+    {
+        var title = new Container
+        {
+            Anchor = Anchor.CentreLeft, Origin = Anchor.CentreRight, Position = position,
+            Size = new Vector2(194, 30)
+        };
+        int split = song.Length <= 32 ? 0 : Enumerable.Range(0, song.Length).Where(i => song[i] == ' ')
+                                                      .DefaultIfEmpty().MinBy(i => Math.Abs(i - song.Length / 2));
+        if (split == 0) addLine(song, 0);
+        else
+        {
+            addLine(song[..split], -8);
+            addLine(song[(split + 1)..], 6);
+        }
+        return title;
+
+        void addLine(string text, float offset)
+        {
+            var line = new OsuSpriteText
+            {
+                Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Y = offset,
+                Font = OsuFont.GetFont(size: split == 0 ? 16 : 14, weight: FontWeight.Bold), Text = text
+            };
+            line.OnUpdate += _ => line.Scale = new Vector2(Math.Min(1, title.DrawWidth / Math.Max(1, line.DrawWidth)));
+            title.Add(line);
+        }
+    }
+
+    private static bool showModIcon(Mod mod) => mod is PianoModTraining or PianoModPedalChallenge;
+
     internal static FillFlowContainer<ModIcon> CreateTrainingIcons(IReadOnlyList<Mod> mods)
     {
         var icons = new FillFlowContainer<ModIcon>
@@ -246,7 +297,7 @@ internal partial class PrismaHud : SkinProvidingContainer
             Width = PianoSidebar.Width - 24, AutoSizeAxes = Axes.Y,
             Direction = FillDirection.Full, Spacing = new Vector2(0, -4), Alpha = 0
         };
-        foreach (var mod in mods.AsOrdered().OfType<PianoModTraining>())
+        foreach (var mod in mods.AsOrdered().Where(showModIcon))
             icons.Add(new ModIcon(mod, showExtendedInformation: false)
             {
                 Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,

@@ -41,7 +41,7 @@ else:
 LIMIT = 16 * 1024 * 1024
 PUBLIC_PAGES = {"/", "/rankings", "/maps", "/releases"}
 MAP = r"[0-9a-fA-F]{64}"
-SCORE_MODS = TRAINING_MODS | {"HPP", "HMG", "NF", "HT", "DT", "EZ", "HR", "PF", "FI", "HD", "NR", "SD"}
+SCORE_MODS = TRAINING_MODS | {"HPP", "HMG", "PC", "NF", "HT", "DT", "EZ", "HR", "PF", "FI", "HD", "NR", "SD"}
 
 
 def require(condition):
@@ -77,6 +77,9 @@ def validate(score):
         # treat the submitted total as pre-training and apply the penalty here.
         raw = number(score.get("unmodifiedTotal", score["total"]), 0, 1_000_000, (int,))
         total = min(total, round(raw * TRAINING_FACTOR ** len(training)))
+    elif "PC" in acronyms:
+        raw = number(score.get("unmodifiedTotal", total), 0, 1_000_000, (int,))
+        require(total <= raw)
     else:
         require("unmodifiedTotal" not in score)
     counts = score["hits"]
@@ -1009,6 +1012,8 @@ class Handler(BaseHTTPRequestHandler):
                 eligible = not existing[0] and "replayKey" in score and in_top_50(db, score)
                 if attachment and eligible:
                     public = {k: score[k] for k in ("id","map","player","total","accuracy","combo","date","modsJson","hits","stars")}
+                    if "unmodifiedTotal" in score and any(m["acronym"] == "PC" for m in json.loads(score["modsJson"])):
+                        public["unmodifiedTotal"] = score["unmodifiedTotal"]
                     public.update(attachment)
                     blob = zlib.compress(json.dumps(public, separators=(",", ":")).encode())
                     db.execute("UPDATE scores SET replay=? WHERE id=?", (blob, score["id"]))
@@ -1129,6 +1134,7 @@ class Handler(BaseHTTPRequestHandler):
                     if query.get("training") == ["1"]:
                         details["trainingScores"] = True
                         details["rankedGuides"] = True
+                        details["pedalChallenge"] = True
                     return self.reply(200, details)
                 return self.reply(200, policy)
         if url.path == "/v1/osu-piano-intro.mp4":
@@ -1356,7 +1362,7 @@ class Handler(BaseHTTPRequestHandler):
                     replay = json.loads(zlib.decompress(row[0]))
                     if row[1]:
                         fields = ("id","map","total","accuracy","combo","date","modsJson","pitches","hits","frames",
-                                  "stars","middleKeyOnRight","preferWhiteKeys","spaceRepeats")
+                                  "stars","middleKeyOnRight","preferWhiteKeys","spaceRepeats","unmodifiedTotal")
                         replay = {key: replay[key] for key in fields if key in replay}
                         replay["player"] = row[1]
                     return self.reply(200, replay)

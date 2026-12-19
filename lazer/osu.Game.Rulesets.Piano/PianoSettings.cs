@@ -197,7 +197,7 @@ internal partial class PianoSettings : SettingsSubsection
         else if (active)
             actions.Add(label("●  Active in gameplay", 14, mint));
         else
-            actions.Add(primary("Use profile", () => save(true)));
+            actions.Add(primary("Activate Profile", () => save(true)));
     }
 
     private void addPedal()
@@ -209,8 +209,10 @@ internal partial class PianoSettings : SettingsSubsection
         if (draft.Pedal != PianoPedalMode.Off)
         {
             group.Add(label(draft.Pedal == PianoPedalMode.Guide ? "Follow optional cues. No score effect." : "Hold to sustain. No score effect.", 14, muted));
-            group.Add(row(32, (0.34f, label("Pedal key", 15)), (0.33f, button(inputName(draft.PedalKey), () => listen(Capture.Pedal))),
-                (0.33f, button("MIDI only", () => { draft = draft with { PedalKey = null }; showEditor(); }, draft.PedalKey == null))));
+            var key = button(draft.PedalKey == null ? "Assign key" : inputName(draft.PedalKey), () => listen(Capture.Pedal));
+            if (draft.PedalKey != null)
+                key.Add(new ClearPedalKey(() => { draft = draft with { PedalKey = null }; showEditor(); }));
+            group.Add(row(32, (0.52f, label("Pedal key (optional)", 15)), (0.48f, key)));
         }
         body.Add(card(group));
 
@@ -325,8 +327,7 @@ internal partial class PianoSettings : SettingsSubsection
                 (0.5f, label($"  {page * pageSize + 1}–{Math.Min(draft.Keys.Length, (page + 1) * pageSize)} of {draft.Keys.Length}", 14, muted)),
                 (0.25f, button("›", () => { page = Math.Min((draft.Keys.Length - 1) / pageSize, page + 1); showEditor(); }))));
         }
-        main.Add(row(32, (0.45f, button("+ Add binding", () => resize(draft.Keys.Length + 1))),
-            (0.55f, button("Learn MIDI range…", () => listen(Capture.RangeStart)))));
+        main.Add(button("Assign MIDI Key-Range", () => listen(Capture.RangeStart)));
     }
 
     private string inputName(string? value) => PianoKey.DisplayInput(value, readableKeys);
