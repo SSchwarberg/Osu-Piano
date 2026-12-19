@@ -474,12 +474,23 @@ function publicOverview() {
     menu.addEventListener("click", event => {
         if (event.target.closest("a") && menu.matches(":popover-open")) menu.hidePopover();
     });
-    const video = byId("mode-preview");
+    const previews = document.querySelectorAll("#public-overview video[data-src]");
+    const handVideo = byId("hand-preview");
+    const playButton = document.querySelector(".hand-player button");
+    playButton.onclick = () => {
+        playButton.hidden = true;
+        handVideo.controls = true;
+        handVideo.focus({preventScroll:true});
+        handVideo.play().catch(() => {
+            // Leave native controls available if the browser blocks playback.
+        });
+    };
     const pages = Array.from(document.querySelectorAll(".project-index a"));
     const steps = Array.from(document.querySelectorAll(".lesson [data-step]"));
     let downloadChecked = false;
     function navigate(event) {
-        const step = steps.find(panel => panel.dataset.step === location.hash) || steps[0];
+        const pedal = location.hash === "#guide-pedal" ? byId("guide-pedal") : null;
+        const step = pedal?.closest("[data-step]") || steps.find(panel => panel.dataset.step === location.hash) || steps[0];
         const current = pages.find(link => link.hash === location.hash)
             || (step !== steps[0] ? pages.find(link => link.hash === "#guide") : pages[0]);
         for (const link of pages) {
@@ -494,21 +505,26 @@ function publicOverview() {
                 if (latest?.download) byId("guide-download").href = latest.download;
             }).catch(() => { downloadChecked = false; });
         }
-        if (current !== pages[0]) video.pause();
+        for (const video of previews) {
+            if (video.closest(".spread").hidden) video.pause();
+            else if (!video.hasAttribute("src")) {
+                video.poster = video.dataset.poster;
+                video.src = video.dataset.src;
+            }
+        }
         document.title = (current === pages[0] ? "Overview" : current.textContent) + " · osu!piano";
         if (event) {
             const heading = current.hash === "#guide"
-                ? step.querySelector("h2")
+                ? pedal || step.querySelector("h2")
                 : byId(current.hash.slice(1)).querySelector("h1");
             heading.tabIndex = -1;
             heading.focus({preventScroll:true});
         }
-        window.scrollTo(0, 0);
+        if (pedal) pedal.scrollIntoView();
+        else window.scrollTo(0, 0);
     }
     window.addEventListener("hashchange", navigate);
     navigate();
-    video.poster = "/v1/piano-preview.webp";
-    video.src = "/v1/osu-piano-intro.mp4";
 }
 
 async function publicReleases() {

@@ -1075,8 +1075,8 @@ class Handler(BaseHTTPRequestHandler):
                 result["needsReplay"] = "replayKey" in score and in_top_50(db, score)
         self.reply(200, result)
 
-    def gameplay_preview(self):
-        with Path(__file__).with_name("osu-piano-intro.mp4").open("rb") as video:
+    def gameplay_preview(self, filename):
+        with Path(__file__).with_name(filename).open("rb") as video:
             size = os.fstat(video.fileno()).st_size
             start, end = 0, size - 1
             requested = self.headers.get("Range", "")
@@ -1137,10 +1137,10 @@ class Handler(BaseHTTPRequestHandler):
                         details["pedalChallenge"] = True
                     return self.reply(200, details)
                 return self.reply(200, policy)
-        if url.path == "/v1/osu-piano-intro.mp4":
-            return self.gameplay_preview()
+        if url.path in ("/v1/osu-piano-intro.mp4", "/v1/turkish-march.mp4"):
+            return self.gameplay_preview(Path(url.path).name)
         if url.path in ("/v1/site-icon.png", "/v1/country-flags.webp", "/v1/piano-hall.webp", "/v1/piano-preview.webp",
-                        "/v1/feature-song-select.webp", "/v1/feature-rankings.webp",
+                        "/v1/feature-song-select.webp", "/v1/feature-rankings.webp", "/v1/turkish-march.webp",
                         "/v1/layout-midi.webp", "/v1/layout-circles.webp", "/v1/layout-rectangles.webp"):
             filename = "piano-icon.png" if url.path.endswith(".png") else Path(url.path).name
             body = Path(__file__).with_name(filename).read_bytes()

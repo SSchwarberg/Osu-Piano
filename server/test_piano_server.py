@@ -371,6 +371,32 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.admin(dict(request, value="", nameColor=None)), {})
         self.assertEqual(self.api("rankings")["nameColors"], {})
 
+    def test_hand_preview_and_setup_on_overview(self):
+        page = self.api("/", binary=True).decode()
+        features = page.split('id="features"', 1)[1].split("</section>", 1)[0]
+        for value in ("Hand Position Preview", "/v1/turkish-march.mp4", "/v1/turkish-march.webp",
+                      "Adaptive Learning", "Auto-Play Left", "Pedal Guide", "Pedal Challenge"):
+            self.assertIn(value, features)
+        guide = page.split('id="guide"', 1)[1].split("</section>", 1)[0]
+        for value in ("Keyboard profiles", "Activate Profile", "Assign MIDI Key-Range", "MIDI CC64", "Pedal Challenge"):
+            self.assertIn(value, guide)
+        poster = self.api("turkish-march.webp", binary=True)
+        self.assertIn(b"Content-Type: image/webp", self.response_headers)
+        self.assertEqual(poster[8:12], b"WEBP")
+
+    def test_gameplay_previews_support_seeking(self):
+        for name in ("osu-piano-intro.mp4", "turkish-march.mp4"):
+            video = Path(__file__).with_name(name).read_bytes()
+            self.assertEqual(video[4:8], b"ftyp")
+            for requested, start, end in (("0-99", 0, 100), ("-32", len(video) - 32, len(video))):
+                body = self.api(name, headers={"Range": "bytes=" + requested}, binary=True)
+                self.assertEqual(self.status, 206)
+                self.assertEqual(body, video[start:end])
+                self.assertIn(b"Content-Type: video/mp4", self.response_headers)
+                self.assertIn(f"Content-Range: bytes {start}-{end-1}/{len(video)}".encode(), self.response_headers)
+            self.api(name, headers={"Range": f"bytes={len(video)}-"}, binary=True)
+            self.assertEqual(self.status, 416)
+
     def test_public_pages_and_legacy_bookmarks(self):
         for route in ("/", "/rankings", "/maps", "/releases"):
             self.assertIn(b'id="public-overview"', self.api(route, binary=True))

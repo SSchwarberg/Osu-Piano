@@ -219,18 +219,39 @@ canvas { display: block; width: 100%; height: 160px; }
 .layout-gallery img { display: block; width: 100%; height: auto; border: 1px solid var(--outline); border-radius: 8px; }
 .layout-gallery figcaption { padding-top: 6px; color: var(--ink); font-weight: 600; }
 .feature-story { display: grid; grid-template-columns: 1fr 1.18fr; align-items: center; gap: clamp(20px, 3vw, 42px); padding-block: 28px; border-bottom: 1px solid var(--grid); }
-.feature-story img { display: block; width: 100%; height: auto; border: 1px solid var(--outline); border-radius: 8px; }
+.feature-story img, .feature-story video { display: block; width: 100%; height: auto; border: 1px solid var(--outline); border-radius: 8px; }
+.feature-story > * { min-width: 0; }
+.hand-preview { grid-template-columns: 1.55fr 1fr; }
+.hand-preview figure { margin: 0; }
+.hand-preview video { background: #080f17; }
+.hand-player { position: relative; }
+.hand-player button {
+    position: absolute; inset: 0; width: 100%; padding: 0; background: transparent; border: 0;
+}
+.hand-player button span {
+    display: grid; place-items: center; position: absolute; top: 50%; left: 67%; transform: translate(-50%, -50%);
+    width: clamp(44px, 5vw, 58px); aspect-ratio: 1; padding-left: 3px; border-radius: 50%;
+    background: var(--cyan); color: #081b23; font-size: 1.35rem; box-shadow: 0 0 24px #61dbf044;
+}
+.hand-player button:is(:hover, :focus-visible) span { background: #aff5ff; }
+.hand-preview figcaption { margin-top: 8px; color: var(--muted); font-size: .9rem; }
 .feature-story h2, .update-note h2 { margin: 0; font-size: 1.45rem; }
 .feature-story p, .update-note p { margin: 9px 0; }
 .chart-import { margin: 10px 0 14px; }
-.chart-import summary { color: var(--cyan); cursor: pointer; }
+.spread summary { color: var(--cyan); cursor: pointer; }
 .feature-story strong, .lesson strong { color: var(--ink); }
-.feature-story.practice { grid-template-columns: 1.18fr 1fr; }
-.practice img { grid-area: 1 / 1; }
+.practice { grid-template-columns: 1fr 1fr; align-items: start; }
+.practice .pedal-down { color: #ffcf42; white-space: nowrap; }
+.practice .pedal-up { color: #74e6ff; white-space: nowrap; }
+.standings-story { grid-template-columns: 1.18fr 1fr; }
+.standings-story img { grid-area: 1 / 1; }
 .update-note { border-left: 3px solid var(--cyan); padding-left: 16px; margin-top: 28px; }
 .lesson { max-width: 63ch; margin-top: 18px; }
 .lesson h2 { margin: 0 0 24px; color: var(--cyan); font-size: 1rem; }
-.lesson ol { padding-left: 1.4em; margin-block: 20px; }
+.lesson ol, .lesson ul { padding-left: 1.4em; margin-block: 12px 20px; }
+.lesson li::marker { color: var(--cyan); }
+.profile-tips { margin: 18px 0; }
+#guide-pedal { scroll-margin-top: 24px; }
 .lesson li { padding-left: .35em; margin-block: .6em; }
 .lesson h3 { margin: 0 0 8px; font-size: 1.2rem; }
 .midi-setup { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--grid); }
@@ -242,8 +263,8 @@ canvas { display: block; width: 100%; height: 160px; }
 .journal h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); }
 .journal p { max-width: 58ch; margin: 8px 0; }
 @media (max-width: 900px) {
-    .feature-story, .feature-story.practice { grid-template-columns: 1fr; gap: 16px; }
-    .practice img { grid-area: auto; }
+    .feature-story { grid-template-columns: 1fr; gap: 16px; }
+    .standings-story img { grid-area: auto; }
 }
 @media (max-width: 700px) {
     #public-overview { display: block; }
