@@ -39,6 +39,17 @@ Each lane has a **Primary** binding and an optional **Alternate** binding. Eithe
 
 The ruleset stores saved profiles in `Osu-Piano/profiles.json` under your local application data directory. Edits take effect when you save.
 
+### Sustain pedal
+
+Open the profile you play with, select **Free play** or **Pedal Guide** under **Sustain pedal**, then save. **Off** is the default. Both modes work with existing charts and leave score, accuracy, combo and PP unchanged.
+
+Hold **Space** to try sustain without hardware. Select **Pedal key** to assign another unused key. A MIDI sustain pedal works in both modes with **Settings → Input → MIDI** enabled. **MIDI only** disables the computer key. The switch is down at CC64 values 64–127 and up at 0–63.
+
+- **Free play** lets you decide when to sustain. Play a note, hold the pedal and release the key. Gold marks the notes that keep ringing. Release the pedal to damp them. A physically held key keeps sounding.
+- **Pedal Guide** adds a scrolling strip. Press when the gold down arrow reaches the white marker, hold through the gold bar and release at the blue up arrow. Suggestions follow the notes, chords and rests in the chart. The guide never presses the pedal for you.
+
+Release hold notes on time even while sustaining. The pedal controls live instrument samples. On charts without a live instrument, enabling the pedal adds a piano layer alongside the original audio. Automatic accompaniment and recorded backing tracks keep their own timing. Pedal gestures are local and do not appear in replays.
+
 ## How a chart picks a profile
 
 For a native Piano chart, the active profile wins if its key count matches. Otherwise, the first exact match in the list wins. Drag profiles by the handle on the left to change their priority.
@@ -83,9 +94,9 @@ Read both hands from left to right. Each row uses the same five colours in order
 
 Match each falling note to the colour of the finger you will use when it reaches the keys. Two notes on the same key can have different colours across a hand change. The markers sit near the strike line and brighten over the last 1.2 seconds before each note. Chords light up together and holds stay lit until release. Custom skin artwork can affect the final tint.
 
-The guide keeps five positions visible for each hand with a manual part, including during rests, as long as that side has five keys. MIDI suggestions follow the upcoming notes and the same split as side Auto-Play. The guide favours C or F positions when they fit. Each black key normally shares a finger with the white key immediately to its right. MIDI reports the key you played and cannot verify which finger you used. On a computer keyboard, follow your assigned keys.
+The guide keeps five positions visible for each hand with a manual part, including during rests, as long as that side has five keys. MIDI suggestions follow the upcoming notes and the same split as side Auto-Play. The guide favours C or F positions when they fit. Black keys use only the three inner fingers (L2–L4 and R2–R4). The guide moves your hand when a previous position would put an outside finger on a black key. MIDI reports the key you played and cannot verify which finger you used. On a computer keyboard, follow your assigned keys.
 
-In the left-hand E3 position, the five resting keys are E3, F3, G3, A3 and B3. L4 moves from A3 to G♯3 and L5 moves from B3 to A♯3 as needed. The other markers stay in place. If both keys of a pair sound together, the guide assigns separate fingers.
+In the left-hand E3 position, the five resting keys are E3, F3, G3, A3 and B3. When the passage uses all three nearby black keys at the 25-key split, L2 reaches F♯3, L3 reaches G♯3 and L4 reaches A♯3. L1 and L5 stay on E3 and B3. If a chord or a limited custom layout leaves no valid inner finger, the guide omits the unavailable suggestion.
 
 The cyan **L** arrow guides your left hand and the orange **R** arrow guides your right. Both are part of Hand Position Preview.
 

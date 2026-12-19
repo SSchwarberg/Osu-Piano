@@ -20,6 +20,7 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
+using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
@@ -28,6 +29,7 @@ using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Piano.Skinning;
 using osu.Game.Rulesets.UI;
+using osu.Game.Rulesets.UI.Scrolling;
 using osuTK;
 
 namespace osu.Game.Rulesets.Piano;
@@ -102,6 +104,9 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     internal PianoHandGuide? HandGuide => guide;
     private PianoAdaptivePlayback? adaptive;
     private MusicXmlKeyboard? keyboard;
+    internal MusicXmlKeyboard? PedalKeyboard => pedal == null ? null : keyboard;
+    private PianoPedalInput? pedal;
+    [Resolved(canBeNull: true)] private GameHost? host { get; set; }
     private Sample? rewindSound;
     private PianoModStopMotion.Playback? waitForInput => StopMotion ?? adaptive?.Entry;
     internal PianoModStopMotion.Playback? StopMotion { get; set; }
@@ -125,6 +130,8 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     protected override void Update()
     {
         base.Update();
+        pedal?.Update(host, gameplay is { HasCompleted: false, HasQuit: false, HasFailed: false } && !HasReplayLoaded.Value
+                            && clockContainer?.IsPaused.Value == false && adaptive?.Pending != true);
         if (StopMotion == null && guide == null) return;
         if (gameplay == null || clockContainer == null || clockContainer.IsPaused.Value || HasReplayLoaded.Value)
         {
@@ -228,6 +235,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
 #if PIANO_STANDALONE
         nowPlaying?.Dispose();
 #endif
+        if (isDisposing) pedal?.Dispose();
         if (gameplay != null) live?.Update(gameplay, true);
         base.Dispose(isDisposing);
     }
@@ -239,7 +247,18 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
         var map = (PianoBeatmap)Beatmap;
         keyboard = map.CreateKeyboard(() => bindings.MidiVelocity);
+        if (map.Profile.Pedal != PianoPedalMode.Off && !Mods.Any(m => m is ModAutoplay))
+        {
+            pedal = bindings.Pedal = new PianoPedalInput(map.Profile);
+            // Non-instrument charts keep their original audio and samples.
+            keyboard ??= new MusicXmlKeyboard(map.SamplePitches, () => bindings.MidiVelocity, muteBackingTrack: false) { PedalOnly = true };
+            keyboard.Pedal = pedal;
+            keyboard.AutomaticLanes = map.AutoplayLanes;
+        }
         var playfield = new PianoPlayfield(Beatmap.Stages, keyboard);
+        if (pedal != null)
+            playfield.AddPedal(new PianoPedalOverlay(keyboard!, map.Profile.Pedal == PianoPedalMode.Guide ? new PianoPedalGuide(map) : null),
+                HasReplayLoaded);
         if (Mods.Any(m => m is PianoModHandGuide))
         {
             guide = new PianoHandGuide(map, Mods.OfType<PianoModHandGuide>());
@@ -280,7 +299,17 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     private partial class PianoPlayfield : ManiaPlayfield
     {
         private readonly bool stretchToHud;
-        public void AddGuide(PianoHandOverlay overlay) => AddInternal(overlay);
+        private PianoHandOverlay? handOverlay;
+        private PianoPedalOverlay? strip;
+        private IBindable<bool>? replay;
+
+        public void AddPedal(PianoPedalOverlay overlay, IBindable<bool> hasReplay)
+        {
+            AddInternal(strip = overlay);
+            replay = hasReplay;
+        }
+
+        public void AddGuide(PianoHandOverlay overlay) => AddInternal(handOverlay = overlay);
 
         public PianoPlayfield(List<StageDefinition> stages, MusicXmlKeyboard? keyboard)
             : base(stages)
@@ -310,7 +339,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         {
             base.Update();
             var stage = Stages[0];
-            if (stage.DrawWidth <= 0 || DrawWidth <= 0) return;
+            if (stage.DrawWidth <= 0 || DrawWidth <= 0 || DrawHeight <= 0) return;
 
             float scale = PianoSidebar.HorizontalScale(DrawWidth);
             float expandedWidth = DrawWidth - 2 * PianoSidebar.Width * scale;
@@ -320,6 +349,19 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
             float initialWidth = stretchToHud ? expandedWidth : Math.Min(stage.DrawWidth, expandedWidth);
             stage.Scale = new Vector2((initialWidth + left + right) / stage.DrawWidth, 1);
             stage.X = (right - left) / 2;
+            if (handOverlay != null)
+                handOverlay.VisibleArea = (PianoSidebar.Width * scale - left, DrawWidth - PianoSidebar.Width * scale + right);
+            if (strip != null)
+            {
+                bool up = ScrollingInfo.Direction.Value == ScrollingDirection.Up;
+                float height = replay!.Value ? 0 : strip.Height;
+                stage.Height = 1 - height / DrawHeight;
+                stage.Y = (up ? 1 : -1) * height / 2;
+                strip.Alpha = height > 0 ? 1 : 0;
+                strip.Anchor = strip.Origin = up ? Anchor.TopCentre : Anchor.BottomCentre;
+                strip.X = stage.X;
+                strip.Width = expandedWidth + left + right;
+            }
         }
     }
 
@@ -344,12 +386,15 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
 
     internal partial class ProfileBindings(SimultaneousBindingMode mode) : KeyBindingContainer<ManiaAction>(mode)
     {
+        internal PianoPedalInput? Pedal { get; set; }
+
         // KeyBindingPressEvent carries only the action. Keep its originating MIDI velocity
         // available during synchronous dispatch, including when the pitch has been remapped.
         public byte? MidiVelocity { get; private set; }
 
         protected override bool Handle(UIEvent e)
         {
+            if (Pedal?.Handle(e) == true) return true;
             var previous = MidiVelocity;
             MidiVelocity = (e as MidiDownEvent)?.Velocity;
             try

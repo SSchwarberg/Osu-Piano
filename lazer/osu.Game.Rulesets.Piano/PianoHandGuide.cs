@@ -8,7 +8,7 @@ namespace osu.Game.Rulesets.Piano;
 // Positions refer to physical inputs after conversion, never the transposed sample pitches.
 internal sealed class PianoHandGuide
 {
-    private sealed record Step(double Time, int[] Lanes, int[] Attacks, double LeftUntil, double RightUntil);
+    private sealed record Step(double Time, int[] Lanes, int[] Inner, int[] Attacks, double LeftUntil, double RightUntil);
     private sealed record Position(double Time, double Last, int[] Lanes, int Direction, int Target);
     private readonly record struct Cue(double Time, double EndTime, int Lane, int Slot);
     internal readonly record struct Mark(int Slot, float Light);
@@ -18,6 +18,7 @@ internal sealed class PianoHandGuide
     private readonly Dictionary<(int Lane, double Time), int> slots = new();
     private readonly Dictionary<(int Lane, double Time), int> tails = new();
     private readonly Step[] steps;
+    private readonly bool[] black;
     private readonly Position[][] hands;
     internal readonly bool[] Left;
     internal readonly Mark[] Marks;
@@ -34,6 +35,7 @@ internal sealed class PianoHandGuide
         Left = new bool[lanes.Length];
         foreach (int lane in lanes.Take(split)) Left[lane] = true;
         Marks = new Mark[lanes.Length];
+        black = map.Profile.Keys.Select(k => map.Profile.Layout == PianoLayout.Midi && MidiKeyboardLayout.IsSharp(k.Pitch)).ToArray();
 
         var manual = map.HitObjects.Where(n => map.AutoplayLanes?[n.Column] != true).OrderBy(n => n.StartTime).ToArray();
         var anchors = fingerAnchors(map.Profile, manual);
@@ -47,7 +49,8 @@ internal sealed class PianoHandGuide
                 if (Left[note.Column]) leftUntil = Math.Max(leftUntil, endTime);
                 else rightUntil = Math.Max(rightUntil, endTime);
             }
-            return new Step(g.Key, g.Select(anchor).Distinct().ToArray(), g.Select(n => n.Column).ToArray(), leftUntil, rightUntil);
+            return new Step(g.Key, g.Select(anchor).Distinct().ToArray(), g.Where(n => black[n.Column]).Select(anchor).ToArray(),
+                g.Select(n => n.Column).ToArray(), leftUntil, rightUntil);
         }).ToArray();
         hands = [positions(map.Profile, lanes[..split], true), positions(map.Profile, lanes[split..], false)];
         // A short custom keyboard or an overlapping chord can already have
@@ -69,7 +72,8 @@ internal sealed class PianoHandGuide
             cues[lane] = group.Select(n =>
             {
                 var row = hand[positionAt(hand, n.StartTime)].Lanes;
-                int slot = Array.IndexOf(row, lane) + 1;
+                int slot = slotFor(row, Array.IndexOf(row, lane));
+                if (black[n.Column] && slot is 1 or 5) slot = 0;
                 slots[(n.Column, n.StartTime)] = slot;
                 if (n is HoldNote hold) tails[(n.Column, hold.EndTime)] = slot;
                 return new Cue(n.StartTime, n is HoldNote h ? h.EndTime : n.StartTime, n.Column, slot);
@@ -84,11 +88,17 @@ internal sealed class PianoHandGuide
         var result = new Dictionary<ManiaHitObject, int>();
         if (profile.Layout != PianoLayout.Midi) return result;
         var byLane = notes.GroupBy(n => n.Column).ToDictionary(g => g.Key, g => g.ToArray());
-        foreach (var (column, sharps) in byLane)
+        var reserved = new HashSet<int>();
+        // At the high end of a hand (e.g. B3 at the 25-key split) there
+        // is no room beyond the right neighbour for finger 5. Work down
+        // the group so adjacent accidentals still have distinct fingers.
+        foreach (var (column, sharps) in byLane.Where(p => black[p.Key]).OrderByDescending(p => profile.Keys[p.Key].Pitch))
         {
             int pitch = profile.Keys[column].Pitch;
-            if (!MidiKeyboardLayout.IsSharp(pitch)) continue;
             int lane = Array.FindIndex(profile.Keys, key => key.Pitch == pitch + 1);
+            if (lane < 0 || Left[lane] != Left[column] || reserved.Contains(lane) ||
+                !Enumerable.Range(0, Left.Length).Any(i => Left[i] == Left[column] && !black[i] && profile.Keys[i].Pitch > pitch + 1))
+                lane = Array.FindIndex(profile.Keys, key => key.Pitch == pitch - 1);
             if (lane < 0 || Left[lane] != Left[column]) continue;
 
             // Both keys need their own finger when pressed together, including
@@ -107,6 +117,7 @@ internal sealed class PianoHandGuide
                 double following = next < naturals.Length ? naturals[next].StartTime : double.PositiveInfinity;
                 if (heldUntil > sharp.StartTime || following == sharp.StartTime || following < end) continue;
                 result[sharp] = lane;
+                reserved.Add(lane);
             }
         }
         return result;
@@ -120,6 +131,8 @@ internal sealed class PianoHandGuide
         int span = piano ? 7 : 4;
         var result = new List<Position>();
         var keys = new HashSet<int>();
+        var inner = new HashSet<int>();
+        int[]? shape = null;
         int low = int.MaxValue, high = int.MinValue;
         double last = 0;
         Step first = null!;
@@ -141,33 +154,61 @@ internal sealed class PianoHandGuide
             bool chordChange = piano && step.Time >= last && needsSeparateKey != keys.Any(sharp);
             if (keys.Count > 0 && (chordChange || step.Time - last > 2500 || count > 5 || Math.Max(high, max) - Math.Min(low, min) > span))
                 flush();
-            if (keys.Count == 0) first = step;
-            low = Math.Min(low, min);
-            high = Math.Max(high, max);
+            // A new accidental can require a shift even when its white
+            // neighbour was already covered by an outer finger.
+            if (include(step, min, max))
+            {
+                int[]? candidate = fit();
+                if (candidate == null && shape != null && step.Time >= last)
+                {
+                    flush();
+                    include(step, min, max);
+                    candidate = fit();
+                }
+                if (shape == null) first = step;
+                shape = candidate ?? fallback();
+            }
             last = left ? step.LeftUntil : step.RightUntil;
-            foreach (int lane in step.Lanes)
-                if (Left[lane] == left) keys.Add(lane);
         }
         if (keys.Count > 0) flush();
         return result.ToArray();
 
+        bool include(Step step, int min, int max)
+        {
+            bool changed = false;
+            foreach (int lane in step.Lanes)
+                if (Left[lane] == left) changed |= keys.Add(lane);
+            foreach (int lane in step.Inner)
+                if (Left[lane] == left) changed |= inner.Add(lane);
+            low = Math.Min(low, min);
+            high = Math.Max(high, max);
+            return changed;
+        }
+
         void flush()
         {
             int[] previous = result.Count == 0 ? [] : result[^1].Lanes;
-            // Do not carry a chord's extra black key into a later resting position.
-            bool reuse = keys.IsSubsetOf(previous) && previous.All(l => !sharp(l) || keys.Contains(l));
-            int[] row = reuse ? previous : fit();
+            int[] row = shape!;
             int direction = previous.Length == 0 ? 0 : Math.Sign(pitch(row[0]) + pitch(row[^1]) - pitch(previous[0]) - pitch(previous[^1]));
             // Aim at the first note of the new shape, even if its outer finger is resting.
             int target = first.Attacks.Where(l => Left[l] == left).MaxBy(l => direction * pitch(l));
             result.Add(new Position(first.Time, last, row, direction, target));
             keys.Clear();
+            inner.Clear();
+            shape = null;
             low = int.MaxValue;
             high = int.MinValue;
         }
 
-        int[] fit()
+        int[]? fit()
         {
+            if (result.Count > 0)
+            {
+                var previous = result[^1].Lanes;
+                if (keys.IsSubsetOf(previous) && previous.All(l => !sharp(l) || keys.Contains(l)) &&
+                    !inner.Contains(previous[0]) && !inner.Contains(previous[^1]))
+                    return previous;
+            }
             // Complete the played notes with nearby white keys. Search only within
             // one hand span and never borrow a key from the other hand.
             int[] candidates = available.Where(l => pitch(l) >= high - span && pitch(l) <= low + span
@@ -176,12 +217,7 @@ internal sealed class PianoHandGuide
             int[]? best = null;
             int bestCost = int.MaxValue;
             if (keys.Count <= 5) choose(0, 0);
-            if (best != null) return best;
-
-            // Sparse profiles and wide chords may have no complete compact shape.
-            return available.OrderBy(l => keys.Contains(l) ? 0 : 1)
-                            .ThenBy(sharp)
-                            .ThenBy(l => Math.Abs(2 * pitch(l) - low - high)).Take(5).OrderBy(pitch).ToArray();
+            return best;
 
             void choose(int from, int slot)
             {
@@ -196,13 +232,10 @@ internal sealed class PianoHandGuide
                     }
                     return;
                 }
-                if (pitch(row[^1]) < high) return;
+                if (pitch(row[^1]) < high || inner.Contains(row[0]) || inner.Contains(row[^1])) return;
 
-                // Favour the three inner fingers for black keys, then even spacing
-                // and familiar C/F starts. Break ties near the lowest played note.
+                // Prefer even spacing and familiar C/F starts.
                 int cost = low - pitch(row[0]);
-                if (sharp(row[0])) cost += 100;
-                if (sharp(row[^1])) cost += 100;
                 for (int i = 1; i < row.Length; i++)
                     cost += 20 * Math.Max(0, pitch(row[i]) - pitch(row[i - 1]) - 2);
                 if (piano && pitch(row[0]) % 12 is not (0 or 5)) cost += 10;
@@ -211,6 +244,32 @@ internal sealed class PianoHandGuide
                 best = (int[])row.Clone();
             }
         }
+
+        // Wide chords can need a larger span. Include a resting key on
+        // either side of any accidental used by an inner finger.
+        int[] fallback()
+        {
+            var required = new HashSet<int>(keys);
+            if (inner.Count > 0)
+            {
+                int firstPitch = inner.Min(pitch), lastPitch = inner.Max(pitch);
+                int before = available.LastOrDefault(l => !sharp(l) && pitch(l) < firstPitch, -1);
+                int after = available.FirstOrDefault(l => !sharp(l) && pitch(l) > lastPitch, -1);
+                if (low >= firstPitch && before >= 0) required.Add(before);
+                if (high <= lastPitch && after >= 0) required.Add(after);
+            }
+            return available.OrderBy(l => keys.Contains(l) ? 0 : required.Contains(l) ? 1 : 2)
+                            .ThenBy(sharp).ThenBy(l => Math.Abs(2 * pitch(l) - low - high)).Take(5).OrderBy(pitch).ToArray();
+        }
+    }
+
+    private int slotFor(int[] row, int index)
+    {
+        if (index < 0) return 0;
+        // A sparse keyboard can start on a sharp. Leave the outside
+        // position unused instead of colouring it as a thumb or little finger.
+        int slot = index + (row.Length < 5 && black[row[0]] ? 2 : 1);
+        return black[row[index]] && slot is 1 or 5 ? 0 : slot;
     }
 
     private static int positionAt(Position[] hand, double time)
@@ -242,9 +301,11 @@ internal sealed class PianoHandGuide
 
     private const double approach_time = 1200;
 
-    private void mark(int[] row, int slot, double time)
+    private void mark(int[] row, int index, double time)
     {
-        int anchor = row[slot - 1];
+        int slot = slotFor(row, index);
+        if (slot == 0) return;
+        int anchor = row[index];
         int lane = anchor;
         double amount = 0;
         if (cues[anchor] is { } notes)
@@ -298,7 +359,7 @@ internal sealed class PianoHandGuide
                 current = upcoming;
 
             for (int i = 0; i < current.Lanes.Length; i++)
-                mark(current.Lanes, i + 1, time);
+                mark(current.Lanes, i, time);
         }
     }
 }

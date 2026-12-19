@@ -42,7 +42,7 @@ public class PianoHandGuideTest
     }
 
     [Test]
-    public void BlackKeyGroupUsesWhiteKeysToTheRightOnBothHands()
+    public void BlackKeyGroupUsesThreeInnerFingersOnBothHands()
     {
         var guide = new PianoHandGuide(song(key(100, 6), key(300, 8), key(400, 10), key(400, 18), key(400, 20), key(400, 22)),
             [new PianoModHandPositionPreview()]) { Enabled = true };
@@ -50,7 +50,7 @@ public class PianoHandGuideTest
         assertRow(guide, true, 4, 5, 7, 9, 11);
         assertRow(guide, false, 17, 19, 21, 23, 24);
         guide.UpdateMarks(100);
-        assertRow(guide, true, 4, 5, 6, 8, 10);
+        assertRow(guide, true, 4, 6, 8, 10, 11);
         assertRow(guide, false, 17, 18, 20, 22, 24);
         guide.UpdateMarks(1000);
         assertRow(guide, true, 4, 5, 7, 9, 11);
@@ -69,15 +69,15 @@ public class PianoHandGuideTest
         {
             var guide = new PianoHandGuide(map, [mod]) { Enabled = true };
             guide.UpdateMarks(1915);
-            assertRow(guide, true, 4, 5, 7, 8, 11);
-            Assert.That(guide.NoteSlot(8, 1915), Is.EqualTo(4));
-            Assert.That(guide.NoteSlot(8, 2553, tail: true), Is.EqualTo(4));
+            assertRow(guide, true, 4, 5, 8, 9, 11);
+            Assert.That(guide.NoteSlot(8, 1915), Is.EqualTo(3));
+            Assert.That(guide.NoteSlot(8, 2553, tail: true), Is.EqualTo(3));
             guide.UpdateMarks(5745);
             assertRow(guide, true, 4, 5, 7, 9, 11);
             Assert.That(guide.Movements[0], Is.Null);
             guide.UpdateMarks(7021);
-            assertRow(guide, true, 4, 5, 7, 9, 10);
-            Assert.That(guide.NoteSlot(10, 7021), Is.EqualTo(5));
+            assertRow(guide, true, 4, 5, 7, 10, 11);
+            Assert.That(guide.NoteSlot(10, 7021), Is.EqualTo(4));
             Assert.That(guide.NoteSlot(9, 7340), Is.EqualTo(4));
             guide.UpdateMarks(7340);
             assertRow(guide, true, 4, 5, 7, 9, 11);
@@ -85,19 +85,57 @@ public class PianoHandGuideTest
     }
 
     [Test]
-    public void EveryBlackKeySharesItsRightNeighbourEvenAcrossLongRests()
+    public void BlackKeysShareANeighbourWithoutUsingAnOutsideFinger()
     {
         foreach (int lane in new[] { 1, 3, 6, 8, 10, 13, 15, 18, 20, 22 })
         {
-            var guide = new PianoHandGuide(song(key(500, lane), key(4300, lane + 1)), [new PianoModHandPositionPreview()]) { Enabled = true };
+            int neighbour = lane == 10 ? 9 : lane + 1;
+            var guide = new PianoHandGuide(song(key(500, lane), key(4300, neighbour)), [new PianoModHandPositionPreview()]) { Enabled = true };
             int slot = guide.NoteSlot(lane, 500);
-            Assert.That(slot, Is.Positive);
-            Assert.That(guide.NoteSlot(lane + 1, 4300), Is.EqualTo(slot));
+            Assert.That(slot, Is.InRange(2, 4));
+            Assert.That(guide.NoteSlot(neighbour, 4300), Is.EqualTo(slot));
             guide.UpdateMarks(500);
             Assert.That(guide.Marks[lane].Slot, Is.EqualTo(slot));
             guide.UpdateMarks(2000);
-            Assert.That(guide.Marks[lane + 1].Slot, Is.EqualTo(slot));
+            Assert.That(guide.Marks[neighbour].Slot, Is.EqualTo(slot));
             Assert.That(guide.Movements.All(m => m == null), Is.True);
+        }
+    }
+
+    [Test]
+    public void SharpShiftsAnOtherwiseValidPositionAndKeepsItsColourThroughTheTail()
+    {
+        var map = song(key(500, 12), key(900, 19), new HoldNote { StartTime = 2400, Duration = 450, Column = 18 });
+        var guide = new PianoHandGuide(map, [new PianoModHandPositionPreview()]) { Enabled = true };
+        guide.UpdateMarks(500);
+        assertRow(guide, false, 12, 14, 16, 17, 19);
+        Assert.That(guide.NoteSlot(19, 900), Is.EqualTo(5));
+        Assert.That(guide.Movements[1]?.Direction, Is.EqualTo(1));
+        Assert.That(guide.Movements[1]?.Lane, Is.EqualTo(18));
+        guide.UpdateMarks(2400);
+        assertRow(guide, false, 17, 18, 21, 23, 24);
+        Assert.That(guide.NoteSlot(18, 2400), Is.EqualTo(2));
+        Assert.That(guide.NoteSlot(18, 2850, true), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void AllPresetBlackNotesAndMarkersStayOnInnerFingers()
+    {
+        foreach (int size in new[] { 25, 32, 37, 49, 61, 88 })
+        {
+            var profile = PianoProfile.Default with { Keys = PianoProfile.MidiPreset(size) };
+            var map = new PianoBeatmap(profile);
+            for (int i = 0; i < size * 2; i++)
+                map.HitObjects.Add(key(i * 500, i < size ? i : size * 2 - i - 1));
+            var guide = new PianoHandGuide(map, [new PianoModHandPositionPreview()]) { Enabled = true };
+            foreach (var n in map.HitObjects)
+            {
+                if (!MidiKeyboardLayout.IsSharp(profile.Keys[n.Column].Pitch)) continue;
+                guide.UpdateMarks(n.StartTime);
+                int finger = guide.NoteSlot(n.Column, n.StartTime);
+                Assert.That(finger, Is.InRange(2, 4), $"{size} keys, lane {n.Column}");
+                Assert.That(guide.Marks[n.Column].Slot, Is.EqualTo(finger));
+            }
         }
     }
 
@@ -277,6 +315,25 @@ public class PianoHandGuideTest
         guide.UpdateMarks(500);
         Assert.That(guide.Movements[0], Is.EqualTo(new PianoHandGuide.Movement(11, 1, 100, 2500)));
         Assert.That(guide.Movements[1], Is.EqualTo(new PianoHandGuide.Movement(12, -1, 100, 2500)));
+    }
+
+    [Test]
+    public void ShiftCuesSwitchSidesBeforeReachingEitherSidebar()
+    {
+        // Second white key from either edge, with both panels open, moving or collapsed.
+        foreach (float left in new[] { 228f, 130f, 24f })
+        foreach (float right in new[] { 1138f, 1236f, 1342f })
+        {
+            float key = (right - left) / 15;
+            float l = PianoHandOverlay.ShiftX((left, right), left + key, left + 2 * key, 68, 1);
+            float r = PianoHandOverlay.ShiftX((left, right), right - 2 * key, right - key, 68, -1);
+            Assert.That(l, Is.InRange(left + 46, right - 46));
+            Assert.That(r, Is.InRange(left + 46, right - 46));
+            Assert.That(l + 34 <= left + key || l - 34 >= left + 2 * key, Is.True);
+            Assert.That(r - 34 >= right - key || r + 34 <= right - 2 * key, Is.True);
+        }
+        Assert.That(PianoHandOverlay.ShiftX((228, 1138), 500, 560, 68, 1), Is.EqualTo(458));
+        Assert.That(PianoHandOverlay.ShiftX((228, 1138), 500, 560, 68, -1), Is.EqualTo(602));
     }
 
     [Test]

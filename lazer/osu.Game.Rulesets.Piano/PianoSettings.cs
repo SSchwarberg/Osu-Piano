@@ -24,7 +24,7 @@ internal partial class PianoSettings : SettingsSubsection
     internal bool Embedded { get; init; }
     protected override Drawable CreateHeader() => Embedded ? Drawable.Empty() : base.CreateHeader();
     protected override LocalisableString Header => "Key profiles";
-    public override IEnumerable<LocalisableString> FilterTerms => [Header, "osu!piano", "MIDI keyboard", "Key bindings"];
+    public override IEnumerable<LocalisableString> FilterTerms => [Header, "osu!piano", "MIDI keyboard", "Key bindings", "Sustain pedal", "Pedal Guide"];
 
     private const int pageSize = 6;
     private readonly FillFlowContainer body = flow();
@@ -38,7 +38,7 @@ internal partial class PianoSettings : SettingsSubsection
     private bool menuOpen;
     private int page;
 
-    private enum Capture { None, Binding, Alternate, Series, Lowest, RangeStart, RangeEnd }
+    private enum Capture { None, Binding, Alternate, Series, Pedal, Lowest, RangeStart, RangeEnd }
     [Resolved]
     private ReadableKeyCombinationProvider readableKeys { get; set; } = null!;
 
@@ -54,7 +54,8 @@ internal partial class PianoSettings : SettingsSubsection
     private readonly List<PianoKey> series = [];
     public override bool AcceptsFocus => capture != Capture.None;
 
-    private bool dirty => original == null || draft.Name != original.Name || draft.IsMidiPreset != original.IsMidiPreset || draft.CustomLayout != original.CustomLayout || !draft.Keys.SequenceEqual(original.Keys);
+    private bool dirty => original == null || draft.Name != original.Name || draft.IsMidiPreset != original.IsMidiPreset || draft.CustomLayout != original.CustomLayout ||
+                          draft.Pedal != original.Pedal || draft.PedalKey != original.PedalKey || !draft.Keys.SequenceEqual(original.Keys);
 
     [BackgroundDependencyLoader]
     private void load()
@@ -175,6 +176,7 @@ internal partial class PianoSettings : SettingsSubsection
         if (midi) addMidi(main);
         else addCustom(main);
         body.Add(card(main));
+        addPedal();
         addPreview(draft);
         int assigned = draft.Keys.Count(key => key.Input.Length > 0);
         if (!midi && assigned < draft.Keys.Length)
@@ -196,6 +198,27 @@ internal partial class PianoSettings : SettingsSubsection
             actions.Add(label("●  Active in gameplay", 14, mint));
         else
             actions.Add(primary("Use profile", () => save(true)));
+    }
+
+    private void addPedal()
+    {
+        var group = flow();
+        group.Add(label("Sustain pedal  ·  MIDI CC64", 16, bold: true));
+        group.Add(row(32, (0.23f, mode("Off", PianoPedalMode.Off)), (0.31f, mode("Free play", PianoPedalMode.Free)),
+            (0.46f, mode("Pedal Guide", PianoPedalMode.Guide))));
+        if (draft.Pedal != PianoPedalMode.Off)
+        {
+            group.Add(label(draft.Pedal == PianoPedalMode.Guide ? "Follow optional cues. No score effect." : "Hold to sustain. No score effect.", 14, muted));
+            group.Add(row(32, (0.34f, label("Pedal key", 15)), (0.33f, button(inputName(draft.PedalKey), () => listen(Capture.Pedal))),
+                (0.33f, button("MIDI only", () => { draft = draft with { PedalKey = null }; showEditor(); }, draft.PedalKey == null))));
+        }
+        body.Add(card(group));
+
+        ProfileButton mode(string name, PianoPedalMode option) => button(name, () =>
+        {
+            draft = draft with { Pedal = option, PedalKey = draft.PedalKey is string key && draft.UsesInput(key) ? null : draft.PedalKey };
+            showEditor();
+        }, draft.Pedal == option);
     }
 
     private void back()
@@ -451,6 +474,7 @@ internal partial class PianoSettings : SettingsSubsection
     {
         string prompt = capture switch
         {
+            Capture.Pedal => "Press a computer key for sustain.",
             Capture.RangeStart or Capture.Lowest => "Play the lowest MIDI key.",
             Capture.RangeEnd => "Play the highest MIDI key.",
             Capture.Series => $"Bind {captureIndex + 1}/{draft.Keys.Length} · Press the key for lane {captureIndex + 1}.",
@@ -472,6 +496,17 @@ internal partial class PianoSettings : SettingsSubsection
         if (!HasFocus || capture == Capture.None) return base.OnKeyDown(e);
         if (e.Repeat) return true;
         if (e.Key == Key.Escape) { capture = Capture.None; message(""); }
+        else if (capture == Capture.Pedal)
+        {
+            var key = KeyCombination.FromKey(e.Key);
+            if (key == InputKey.None || draft.UsesInput(key.ToString()))
+                message("Choose a key that is not assigned to a note. Esc cancels.");
+            else
+            {
+                draft = draft with { PedalKey = key.ToString() };
+                showEditor();
+            }
+        }
         else if (capture is Capture.Binding or Capture.Alternate or Capture.Series) bind(KeyCombination.FromKey(e.Key));
         return true;
     }
@@ -479,6 +514,7 @@ internal partial class PianoSettings : SettingsSubsection
     protected override bool OnMidiDown(MidiDownEvent e)
     {
         if (!HasFocus || capture == Capture.None) return base.OnMidiDown(e);
+        if (capture == Capture.Pedal) return true;
         var input = KeyCombination.FromMidiKey(e.Key);
         int pitch = 21 + (int)input - (int)InputKey.MidiA0;
         if (pitch is < 21 or > 108) { message("Play a note between A0 and C8. Esc cancels."); return true; }

@@ -45,7 +45,9 @@ internal partial class StandardNoteShape(PianoLayout layout, bool leftHand, int 
         else
         {
             face.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = tint, Alpha = part == ShapePart.Socket ? 0.15f : 0.3f });
-            if (part != ShapePart.Socket)
+            if (part == ShapePart.Socket)
+                face.Add(PianoSkin.SustainFace(ruleset, lane, this));
+            else
             {
                 string material = leftHand ? "0-glass" : "1-glass";
                 bool dark = IsDarkLane(layout, lane);

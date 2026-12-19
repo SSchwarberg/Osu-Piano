@@ -28,6 +28,7 @@ internal partial class PianoHandOverlay : CompositeDrawable
     // A badge belongs to the same finger for the entire song, even across keys.
     private readonly Marker[] markers = Enumerable.Range(0, 10).Select(i => new Marker(i < 5, i % 5 + 1)).ToArray();
     private readonly ShiftCue[] shifts = [new ShiftCue(true), new ShiftCue(false)];
+    internal (float Left, float Right) VisibleArea { private get; set; }
     private double lastTime = double.NegativeInfinity;
     private bool lastUp;
     private static readonly Colour4[] colours =
@@ -148,14 +149,26 @@ internal partial class PianoHandOverlay : CompositeDrawable
             float y = ToLocalSpace(column.ScreenSpacePositionAtTime(movement.Arrival)).Y;
             float inset = Math.Abs(b.Y - a.Y) * 0.21f;
             y = Math.Clamp(y, Math.Min(a.Y, b.Y) + inset, Math.Max(a.Y, b.Y) - inset);
-            float offset = shift.Width / 2 + 8;
-            float x = movement.Direction > 0 ? Math.Min(a.X, b.X) - offset : Math.Max(a.X, b.X) + offset;
-            x = Math.Clamp(x, offset, Math.Max(offset, DrawWidth - offset));
+            float x = ShiftX(VisibleArea, Math.Min(a.X, b.X), Math.Max(a.X, b.X), shift.Width, movement.Direction);
             if (i == 1 && shifts[0].Alpha > 0 && Math.Abs(x - shifts[0].X) < shift.Width + 6 && Math.Abs(y - shifts[0].Y) < shift.Height + 6)
                 y = shifts[0].Y + (up ? -1 : 1) * (shift.Height + 8);
             shift.Position = new Vector2(x, y);
             shift.Set(movement, time);
         }
+    }
+
+    internal static float ShiftX((float Left, float Right) area, float noteLeft, float noteRight, float width, int direction)
+    {
+        // Keep the entire badge and glow inside the moving sidebar edges.
+        // Switch sides of the note before clamping so the badge doesn't cover it.
+        float margin = width / 2 + 12;
+        float min = area.Left + margin, max = area.Right - margin;
+        if (min >= max) return (area.Left + area.Right) / 2;
+        float left = noteLeft - width / 2 - 8;
+        float right = noteRight + width / 2 + 8;
+        if (direction > 0 && left >= min) return left;
+        if (direction < 0 && right <= max) return right;
+        return Math.Clamp(direction > 0 ? right : left, min, max);
     }
 
     internal sealed partial class Marker : Container

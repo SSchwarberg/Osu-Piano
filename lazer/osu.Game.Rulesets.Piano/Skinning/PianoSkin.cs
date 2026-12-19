@@ -592,6 +592,31 @@ namespace osu.Game.Rulesets.Piano.Skinning
             face.OnUpdate += _ => face.Colour = lane.IsPlaying ? tint : Colour4.White;
         }
 
+        // A separate full-size layer inside each key respects the actual sharp
+        // overlap, key height and caption, even with reverse scrolling.
+        internal static Box SustainFace(DrawableRuleset? ruleset, int lane, Drawable owner, OsuSpriteText? label = null)
+        {
+            var fill = new Box
+            {
+                Name = "Sustain", RelativeSizeAxes = Axes.Both, Alpha = 0,
+                Colour = PianoPedalOverlay.Gold
+            };
+            if (ruleset is DrawablePianoRuleset { PedalKeyboard: { } instrument })
+            {
+                var original = label?.Colour;
+                bool lit = false;
+                owner.OnUpdate += _ =>
+                {
+                    bool next = instrument.Sustaining(lane);
+                    if (next == lit) return;
+                    lit = next;
+                    fill.FadeTo(next ? 0.96f : 0, next ? 28 : 90);
+                    if (label != null) label.Colour = next ? Colour4.Black : original!.Value;
+                };
+            }
+            return fill;
+        }
+
         private partial class RectangleKeys(PianoSkin skin) : CompositeDrawable, IKeyBindingHandler<ManiaAction>
         {
             private readonly IBindable<ScrollingDirection> direction = new Bindable<ScrollingDirection>();
@@ -599,8 +624,8 @@ namespace osu.Game.Rulesets.Piano.Skinning
             [Resolved]
             private Column column { get; set; } = null!;
 
-            [BackgroundDependencyLoader]
-            private void load(IScrollingInfo scrolling, TextureStore textures, ReadableKeyCombinationProvider names)
+            [BackgroundDependencyLoader(true)]
+            private void load(IScrollingInfo scrolling, TextureStore textures, ReadableKeyCombinationProvider names, DrawableRuleset? ruleset)
             {
                 RelativeSizeAxes = Axes.Both;
                 bool black = column.Index % 2 == 1;
@@ -610,7 +635,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
                 light.Colour = skin.standardLaneColour(column.Index);
                 light.Alpha = 0;
                 var caption = skin.label(column.Index, black ? Color4.White : Color4.Black, names, includeOctave: true);
-                var bed = new Container { RelativeSizeAxes = Axes.X, Height = key_height, Children = new Drawable[] { face, light, caption } };
+                var bed = new Container { RelativeSizeAxes = Axes.X, Height = key_height, Children = new Drawable[] { face, light, SustainFace(ruleset, column.Index, this, caption), caption } };
                 InternalChild = bed;
                 direction.BindTo(scrolling.Direction);
                 direction.BindValueChanged(e =>
@@ -702,8 +727,8 @@ namespace osu.Game.Rulesets.Piano.Skinning
                 RelativeSizeAxes = Axes.Both;
             }
 
-            [BackgroundDependencyLoader]
-            private void load(IScrollingInfo scrolling, TextureStore textures, ReadableKeyCombinationProvider names)
+            [BackgroundDependencyLoader(true)]
+            private void load(IScrollingInfo scrolling, TextureStore textures, ReadableKeyCombinationProvider names, DrawableRuleset? ruleset)
             {
                 bool black = skin.isBlackKey(column.Index);
                 string materialName = black ? "ebony" : "ivory";
@@ -718,7 +743,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
                     RelativeSizeAxes = Axes.X,
                     Width = 1,
                     Height = black ? skin.keyboard!.SharpHeight : skin.KeyHeight,
-                    Children = new Drawable[] { face, light, caption }
+                    Children = new Drawable[] { face, light, SustainFace(ruleset, column.Index, this, caption), caption }
                 };
                 Sprite? castShadow = null;
                 float width = skin.widthFor(column.Index);

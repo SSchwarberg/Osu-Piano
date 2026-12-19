@@ -10,6 +10,9 @@ namespace osu.Game.Rulesets.Piano;
 [JsonConverter(typeof(JsonStringEnumConverter<PianoLayout>))]
 public enum PianoLayout { Rectangles, Circles, Midi, OwnSkin }
 
+[JsonConverter(typeof(JsonStringEnumConverter<PianoPedalMode>))]
+public enum PianoPedalMode { Off, Free, Guide }
+
 public sealed record PianoKey(int Pitch, string Input, string? Alternate = null)
 {
     internal static string DisplayInput(string? input, ReadableKeyCombinationProvider names) =>
@@ -24,6 +27,11 @@ public sealed record PianoKey(int Pitch, string Input, string? Alternate = null)
 
 public sealed record PianoProfile(Guid Id, string Name, PianoKey[] Keys, bool? MidiPresetLayout = null, PianoLayout CustomLayout = PianoLayout.Rectangles)
 {
+    public PianoPedalMode Pedal { get; init; }
+    public string? PedalKey { get; init; } = nameof(InputKey.Space);
+
+    internal bool UsesInput(string input) => Keys.Any(k => k.Input == input || k.Alternate == input);
+
     private static readonly string[] names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
     [JsonIgnore]
@@ -88,6 +96,11 @@ public sealed record PianoProfile(Guid Id, string Name, PianoKey[] Keys, bool? M
         var inputs = Keys.SelectMany(k => k.Inputs()).ToArray();
         if (!Enum.IsDefined(CustomLayout) || inputs.Any(k => !Enum.TryParse<InputKey>(k, out var key) || !Enum.IsDefined(key) || key == InputKey.None))
             throw new ArgumentException("Unknown piano layout or input.");
+        if (!Enum.IsDefined(Pedal) || (PedalKey != null && (!Enum.TryParse<InputKey>(PedalKey, out var pedalKey)
+            || !Enum.IsDefined(pedalKey) || pedalKey == InputKey.None)))
+            throw new ArgumentException("Unknown sustain pedal mode or key.");
+        if (Pedal != PianoPedalMode.Off && PedalKey != null && UsesInput(PedalKey))
+            throw new ArgumentException("Choose a sustain key that is not assigned to a note.");
         if (inputs.Distinct().Count() != inputs.Length || Notes.Distinct().Count() != Keys.Length)
             throw new ArgumentException("Each input and each piano note may appear only once per profile.");
     }
