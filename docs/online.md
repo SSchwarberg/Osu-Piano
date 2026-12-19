@@ -17,7 +17,7 @@ Switch off online features to stop future uploads. Previous results remain visib
 | A published native Piano difficulty | Accepts scores even if unranked. Only ranked difficulties award performance points. |
 | A private, unknown or deactivated native chart | Stays local. |
 | An osu!standard or osu!mania conversion | Requires a submitted Ranked or Loved source. For a new revision, the server needs the chart and its status. |
-| Autoplay, Stop Motion or a replay | No score upload. |
+| Autoplay, Auto-Play Left, Auto-Play Right, Stop Motion or a replay | No score upload. |
 
 Pending summaries are stored under `Osu-Piano/pending-summaries` in your local application data directory. When replay sharing is enabled the local queue also holds replay data. Piano retries when you pass another song or load a leaderboard and discards entries older than seven days on retry. Turning online features off retires the queue. Enabling them again starts a new one.
 

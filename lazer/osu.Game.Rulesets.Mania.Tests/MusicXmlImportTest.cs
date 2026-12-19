@@ -1,6 +1,9 @@
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.Formats;
+using osu.Game.IO;
 using osu.Game.Rulesets.Piano;
 
 namespace osu.Game.Rulesets.Mania.Tests;
@@ -8,6 +11,48 @@ namespace osu.Game.Rulesets.Mania.Tests;
 [TestFixture]
 public class MusicXmlImportTest
 {
+    [Test]
+    public void AccompanimentSurvivesConversionWithoutAddingJudgements()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "score.musicxml"), """
+                <score-partwise><identification><miscellaneous>
+                <miscellaneous-field name="osu-piano-keys">25</miscellaneous-field>
+                <miscellaneous-field name="osu-piano-accompaniment">P2</miscellaneous-field>
+                </miscellaneous></identification><part-list>
+                <score-part id="P1"><part-name>Piano</part-name></score-part>
+                <score-part id="P2"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure><sound tempo="60"/>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note>
+                </measure></part>
+                <part id="P2"><measure><note><rest/><duration>1</duration></note>
+                <note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration></note>
+                </measure></part></score-partwise>
+                """);
+            using var song = PianoSong.Prepare(root.FullName);
+            var ruleset = new PianoRuleset();
+            using var reader = new LineBufferedReader(File.OpenRead(Directory.GetFiles(song.Directory, "*.osu").Single()));
+            var decoded = Decoder.GetDecoder<Beatmap>(reader).Decode(reader);
+            var chart = (PianoBeatmap)new PianoConverter(decoded, ruleset, PianoLibrary.Default).Convert();
+            Assert.That(chart.HitObjects, Has.Count.EqualTo(1));
+            Assert.That(chart.SamplePitches[chart.HitObjects.Single().Column], Is.EqualTo(60));
+            Assert.That(chart.Backing, Is.EqualTo(new[] { new PianoBackingNote(55, 1000, 2000) }));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Test]
+    public void OnlyFirstGamePackReplacesGamingLegends()
+    {
+        Assert.That(MusicXmlEdition.PreviousPackTitle("25K Beginner Game Songs #1"), Is.EqualTo("25K Beginner Gaming Legends"));
+        Assert.That(MusicXmlEdition.PreviousPackTitle("25K Beginner Game Songs #2"), Is.Null);
+    }
+
     [TestCase(25, 48)]
     [TestCase(32, 41)]
     [TestCase(37, 48)]

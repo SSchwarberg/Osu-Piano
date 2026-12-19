@@ -13,26 +13,18 @@ using osu.Game.Rulesets.UI;
 
 namespace osu.Game.Rulesets.Piano;
 
-public sealed class PianoModStopMotion : Mod, IApplicableToDrawableRuleset<ManiaHitObject>
+public sealed class PianoModStopMotion : PianoModTraining, IApplicableToDrawableRuleset<ManiaHitObject>
 {
-#if PIANO_STANDALONE
-    internal const ModType Category = ModType.Fun;
-#else
-    internal const ModType Category = ModType.Training;
-#endif
-    public override ModType Type => Category;
     public override string Name => "Stop Motion";
     public override string Acronym => "SM";
     public override LocalisableString Description => "The song waits at each note or chord until you play it.";
     public override IconUsage? Icon => FontAwesome.Solid.StepForward;
-    public override bool ValidForMultiplayer => false;
-    public override bool ValidForMultiplayerAsFreeMod => false;
-    public override Type[] IncompatibleMods => [typeof(ModAutoplay)];
 
     public void ApplyToDrawableRuleset(DrawableRuleset<ManiaHitObject> drawableRuleset)
     {
         var piano = (DrawablePianoRuleset)drawableRuleset;
-        var playback = new Playback(piano.Beatmap.HitObjects);
+        var map = (PianoBeatmap)piano.Beatmap;
+        var playback = new Playback(map.HitObjects, map.AutoplayLanes);
         piano.StopMotion = playback;
         piano.NewResult += result =>
         {
@@ -58,10 +50,11 @@ public sealed class PianoModStopMotion : Mod, IApplicableToDrawableRuleset<Mania
         public void ProcessFrame() { }
     }
 
-    internal sealed class Playback(IEnumerable<ManiaHitObject> objects)
+    internal sealed class Playback(IEnumerable<ManiaHitObject> objects, bool[]? autoplay = null)
     {
         // The hold head receives the press judgement. The body and tail don't require a new press.
-        private readonly Note[] attacks = objects.Select(obj => obj is HoldNote hold ? hold.Head : obj as Note)
+        private readonly Note[] attacks = objects.Where(obj => autoplay?[obj.Column] != true)
+                                                .Select(obj => obj is HoldNote hold ? hold.Head : obj as Note)
                                                 .OfType<Note>().OrderBy(note => note.StartTime).ToArray();
         private readonly HashSet<Note> judged = new();
         private int next;
@@ -77,7 +70,7 @@ public sealed class PianoModStopMotion : Mod, IApplicableToDrawableRuleset<Mania
 
         public void Judge(Note note)
         {
-            if (note is not TailNote) judged.Add(note);
+            if (note is not TailNote && autoplay?[note.Column] != true) judged.Add(note);
         }
 
         public void Update(IAdjustableClock clock, Action<double> seekGameplayClock, bool completed)

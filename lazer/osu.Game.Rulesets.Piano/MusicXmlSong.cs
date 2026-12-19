@@ -64,6 +64,12 @@ internal static class MusicXmlSong
         if (piano.Length == 0 && parts.Length == 1) piano = parts;
         if (piano.Length == 0) return;
 
+        var backing = new List<Note>();
+        string? backingId = score.Descendants(ns + "miscellaneous-field")
+            .FirstOrDefault(e => (string?)e.Attribute("name") == "osu-piano-accompaniment")?.Value.Trim();
+        if (backingId != null && !parts.Any(p => (string?)p.Attribute("id") == backingId))
+            throw new InvalidDataException("The accompaniment part was not found.");
+
         var notes = new List<Note>();
         var tempos = new SortedDictionary<decimal, double> { [0] = 120 };
         foreach (var part in parts)
@@ -72,13 +78,13 @@ internal static class MusicXmlSong
             var measures = timewise
                 ? score.Elements(ns + "measure").Select(m => m.Elements(ns + "part").Single(p => (string?)p.Attribute("id") == id))
                 : score.Elements(ns + "part").Single(p => (string?)p.Attribute("id") == id).Elements(ns + "measure");
-            readPart(measures, ns, piano.Contains(part) ? notes : null, tempos);
+            readPart(measures, ns, backingId != null && id == backingId ? backing : piano.Contains(part) ? notes : null, tempos);
         }
         if (notes.Count == 0) return;
 
         int columns = keyboardSize(score, path);
         int firstPitch = PianoProfile.FirstMidiPitch(columns);
-        if (notes.Any(n => n.Pitch < firstPitch || n.Pitch >= firstPitch + columns))
+        if (notes.Concat(backing).Any(n => n.Pitch < firstPitch || n.Pitch >= firstPitch + columns))
             throw new InvalidDataException($"The score contains notes outside the declared {columns}-key range.");
 
         var beats = tempos.Keys.ToArray();
@@ -136,7 +142,13 @@ internal static class MusicXmlSong
                 return (Pitch: firstPitch + n.Lane - 1, Start: start, End: PianoModAutoplay.ReleaseTime(start, duration, next));
             });
         }).ToArray();
-        render(Path.Combine(song.Directory, audio), preview, tone);
+        // The preview contains both parts. Only the player's part becomes hit objects.
+        var accompaniment = backing.OrderBy(n => n.Start).Select(n =>
+        {
+            int start = checked((int)Math.Round(time(n.Start)));
+            return new PianoBackingNote(n.Pitch, start, Math.Max(start + 1, checked((int)Math.Round(time(n.End)))));
+        }).ToArray();
+        render(Path.Combine(song.Directory, audio), preview, tone, accompaniment);
         string basename = Path.GetFileNameWithoutExtension(path);
         string title = (string?)score.Element(ns + "work")?.Element(ns + "work-title") ?? (string?)score.Element(ns + "movement-title") ?? basename;
         string artist = score.Descendants(ns + "creator").FirstOrDefault(e => (string?)e.Attribute("type") == "composer")?.Value ?? "Unknown";
@@ -156,7 +168,7 @@ internal static class MusicXmlSong
         }
         song.Edition = new MusicXmlEdition(title, artist, difficulty, columns, PianoSong.FileHash(path), song.PackTitle != null);
         song.WriteChart(audio, title, artist, creator, difficulty, "MusicXML", song.Edition.Tags, columns,
-            times.Zip(lengths), chart.OrderBy(n => n.Start));
+            times.Zip(lengths), chart.OrderBy(n => n.Start), accompaniment);
     }
 
     private static int keyboardSize(XElement score, string path)
@@ -295,8 +307,10 @@ internal static class MusicXmlSong
         }
     }
 
-    private static void render(string path, (int Pitch, double Start, double End)[] notes, string tone)
+    private static void render(string path, (int Pitch, double Start, double End)[] melody, string tone, PianoBackingNote[] backing)
     {
+        var notes = melody.Select(n => (n.Pitch, n.Start, n.End, Gain: 1d))
+                          .Concat(backing.Select(n => (n.Pitch, Start: (double)n.Start, End: (double)n.End, Gain: MusicXmlKeyboard.BackingGain))).ToArray();
         const int rate = sampleRate;
         const int release = rate * 130 / 1000;
         double end = notes.Max(n => n.End);
@@ -316,7 +330,7 @@ internal static class MusicXmlSong
                 for (int i = 0; i < count; i++)
                 {
                     double damper = i < held ? 1 : 1 - (i - held) / (double)release;
-                    samples[start + i] += (float)(piano[i] * damper * damper);
+                    samples[start + i] += (float)(piano[i] * damper * damper * note.Gain);
                 }
             }
         }

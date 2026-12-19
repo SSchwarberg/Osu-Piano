@@ -1,11 +1,29 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.Beatmaps.Legacy;
 using osu.Game.IO;
 
 namespace osu.Game.Rulesets.Piano;
+
+internal readonly record struct PianoBackingNote(int Pitch, int Start, int End)
+{
+    internal const string Prefix = "PianoBacking:";
+    public override string ToString() => FormattableString.Invariant($"{Prefix}{Pitch},{Start},{End}");
+
+    internal static PianoBackingNote Parse(string line)
+    {
+        string[] fields = line[Prefix.Length..].Split(',');
+        if (fields.Length != 3 || !int.TryParse(fields[0], out int pitch) || pitch is < 21 or > 108 ||
+            !int.TryParse(fields[1], out int start) || start < 0 ||
+            !int.TryParse(fields[2], out int end) || end <= start || end > 1800000)
+            throw new InvalidDataException("Invalid piano accompaniment note.");
+
+        return new PianoBackingNote(pitch, start, end);
+    }
+}
 
 // The stock legacy decoder accepts numeric modes and clamps circle size. Give native piano files
 // their own magic and reuse the legacy timing, sample and hit-object parser.
@@ -20,6 +38,7 @@ internal sealed class PianoFileDecoder(int columns) : LegacyBeatmapDecoder(14)
 
     internal sealed class Chart : Beatmap
     {
+        internal List<PianoBackingNote> Backing { get; } = new();
         internal string? KeyboardSound { get; set; }
     }
 
@@ -29,6 +48,8 @@ internal sealed class PianoFileDecoder(int columns) : LegacyBeatmapDecoder(14)
     {
         if (isPrimaryStream && section == Section.General && beatmap is Chart chart && line.StartsWith("PianoSound:", StringComparison.Ordinal))
             chart.KeyboardSound = line["PianoSound:".Length..].Trim();
+        else if (isPrimaryStream && section == Section.General && beatmap is Chart music && line.StartsWith(PianoBackingNote.Prefix, StringComparison.Ordinal))
+            music.Backing.Add(PianoBackingNote.Parse(line));
         else
             base.ParseLine(beatmap, section, line, isPrimaryStream);
     }

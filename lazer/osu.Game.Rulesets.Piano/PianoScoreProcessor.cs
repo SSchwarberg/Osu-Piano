@@ -1,0 +1,52 @@
+using System.Collections.Generic;
+using osu.Game.Beatmaps;
+using osu.Game.Rulesets.Judgements;
+using osu.Game.Rulesets.Mania.Scoring;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
+
+namespace osu.Game.Rulesets.Piano;
+
+// ManiaScoreProcessor hardcodes a ManiaRuleset, so inheriting it would skip Piano's
+// mod multipliers. Keep the score state and multiplier here and reuse mania's scoring rules.
+internal sealed partial class PianoScoreProcessor(PianoRuleset ruleset) : ScoreProcessor(ruleset)
+{
+    private readonly ManiaScoring mania = new();
+
+    protected override IEnumerable<HitObject> EnumerateHitObjects(IBeatmap beatmap) => mania.OrderedObjects(beatmap);
+    protected override double GetComboScoreChange(JudgementResult result) => mania.ComboChange(result);
+    public override int GetBaseScoreForResult(HitResult result) => mania.GetBaseScoreForResult(result);
+    public override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results) => mania.RankFromScore(accuracy, results);
+
+    protected override double ComputeTotalScore(double comboProgress, double accuracyProgress, double bonusPortion) =>
+        mania.Total(Accuracy.Value, comboProgress, accuracyProgress, bonusPortion);
+
+    protected override void Dispose(bool isDisposing)
+    {
+        if (isDisposing) mania.Dispose();
+        base.Dispose(isDisposing);
+    }
+
+    private sealed partial class ManiaScoring : ManiaScoreProcessor
+    {
+        public IEnumerable<HitObject> OrderedObjects(IBeatmap beatmap) => EnumerateHitObjects(beatmap);
+        public double ComboChange(JudgementResult result) => GetComboScoreChange(result);
+
+        public double Total(double accuracy, double comboProgress, double accuracyProgress, double bonusPortion)
+        {
+            Accuracy.Value = accuracy;
+            return ComputeTotalScore(comboProgress, accuracyProgress, bonusPortion);
+        }
+    }
+}
+
+internal sealed class PianoScoreMultiplierCalculator : ManiaScoreMultiplierCalculator
+{
+    public PianoScoreMultiplierCalculator(ScoreMultiplierContext context) : base(context)
+    {
+        Single<PianoModAutoplayLeft>(0.5);
+        Single<PianoModAutoplayRight>(0.5);
+        Single<PianoModStopMotion>(0.5);
+    }
+}

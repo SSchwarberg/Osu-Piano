@@ -9,6 +9,7 @@ namespace osu.Game.Rulesets.Piano;
 public sealed class PianoBeatmap(PianoProfile profile) : ManiaBeatmap(
     profile.Layout == PianoLayout.Midi ? new MidiKeyboardLayout(profile.Notes) : new StageDefinition(profile.Keys.Length)), IBeatmap
 {
+    internal PianoBackingNote[] Backing { get; set; } = [];
     internal string? KeyboardSound { get; set; }
 #if !PIANO_STANDALONE
     string? IBeatmap.PianoSound => KeyboardSound;
@@ -22,13 +23,15 @@ public sealed class PianoBeatmap(PianoProfile profile) : ManiaBeatmap(
     };
 
     internal MusicXmlKeyboard? CreateKeyboard(Func<byte?> velocity) =>
-        LiveTone is string tone ? new MusicXmlKeyboard(SamplePitches, velocity, tone, IsMusicXml(this)) : null;
+        LiveTone is string tone ? new MusicXmlKeyboard(SamplePitches, velocity, tone, IsMusicXml(this), Backing) : null;
 
     internal int DisplayColumnOffset { get; set; }
     internal int SamplePitchOffset { get; set; }
     internal int[] SamplePitches => Profile.Keys.Select(k => Math.Clamp(k.Pitch + SamplePitchOffset, 21, 108)).ToArray();
     internal bool MiddleKeyOnRight { get; init; } = true;
-    internal int FirstRightLane => PianoProfile.FirstRightLane(Profile.Keys.Length, MiddleKeyOnRight);
+    internal bool[]? AutoplayLanes { get; set; }
+    internal int? AutoplaySplit { get; set; }
+    internal int FirstRightLane => AutoplaySplit ?? PianoProfile.FirstRightLane(Profile.Keys.Length, MiddleKeyOnRight);
 
     internal static bool IsMusicXml(IBeatmap map) =>
         map.BeatmapInfo.Ruleset?.ShortName == "piano" && map.Metadata.Source == "MusicXML";

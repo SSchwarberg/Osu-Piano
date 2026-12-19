@@ -195,7 +195,7 @@ internal partial class PianoNativeOnline : Component
             overlay.AvailableMods.BindValueChanged(change =>
             {
                 var mods = change.NewValue.GetValueOrDefault(ModType.Fun);
-                column.HeaderText = mods is { Count: > 0 } && mods.All(state => state.Mod is PianoModStopMotion)
+                column.HeaderText = mods is { Count: > 0 } && mods.All(state => state.Mod is PianoModTraining)
                     ? "Training" : "Fun";
             }, true);
         }

@@ -246,7 +246,7 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.status, 403)
 
     def test_practice_and_autoplay_never_enter_rankings(self):
-        for acronym in ("AT", "SM"):
+        for acronym in ("AT", "SM", "APL", "APR"):
             for mods in ([{"acronym": acronym}], [{"acronym": "HD"}, {"acronym": acronym}]):
                 self.api("scores", dict(self.play, modsJson=json.dumps(mods)))
                 self.assertEqual(self.status, 400)

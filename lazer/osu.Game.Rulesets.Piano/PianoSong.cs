@@ -132,17 +132,24 @@ internal sealed class PianoSong : IDisposable
 
     public void WriteChart(string audio, string title, string artist, string creator, string difficulty,
                            string source, string tags, int columns, IEnumerable<(double Time, double Beat)> timing,
-                           IEnumerable<(int Lane, double Start, double End)> notes)
+                           IEnumerable<(int Lane, double Start, double End)> notes, PianoBackingNote[]? backing = null)
     {
         string filename = source == "MusicXML" && Edition != null ? Edition.ChartFilename : $"chart-{Count}.osu";
         using var writer = File.CreateText(Path.Combine(Directory, filename));
-#if PIANO_STANDALONE
-        writer.WriteLine($"{PianoFileDecoder.Header}{columns}");
-        writer.WriteLine($"\n[General]\nAudioFilename:{audio}");
-#else
-        writer.WriteLine("osu file format v14");
-        writer.WriteLine($"\n[General]\nAudioFilename:{audio}\nMode:piano");
+#if !PIANO_STANDALONE
+        if (backing is not { Length: > 0 })
+        {
+            writer.WriteLine("osu file format v14");
+            writer.WriteLine($"\n[General]\nAudioFilename:{audio}\nMode:piano");
+        }
+        else
 #endif
+        {
+            writer.WriteLine($"{PianoFileDecoder.Header}{columns}");
+            writer.WriteLine($"\n[General]\nAudioFilename:{audio}");
+            if (backing != null)
+                foreach (var note in backing) writer.WriteLine(note);
+        }
         writer.WriteLine($"\n[Metadata]\nTitle:{clean(title)}\nArtist:{clean(artist)}\nCreator:{clean(creator)}\nVersion:{clean(difficulty)}");
         writer.WriteLine($"Source:{source}\nTags:{tags}");
         writer.WriteLine($"\n[Difficulty]\nCircleSize:{columns}\nOverallDifficulty:5\nHPDrainRate:5\nSliderMultiplier:1.4\nSliderTickRate:1");

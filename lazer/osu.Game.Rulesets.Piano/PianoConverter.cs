@@ -140,6 +140,12 @@ internal sealed class PianoConverter(IBeatmap source, PianoRuleset ruleset, Pian
     {
         var result = (PianoBeatmap)base.ConvertBeatmap(original, token);
         result.KeyboardSound = getKeyboardSound(original);
+        result.Backing = original switch
+        {
+            PianoFileDecoder.Chart native => native.Backing.OrderBy(n => n.Start).ToArray(),
+            PianoBeatmap piano => piano.Backing,
+            _ => []
+        };
 #if PIANO_STANDALONE
         result.HitObjects = convertNotes(original.HitObjects, original, token);
 #endif

@@ -18,6 +18,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
@@ -151,7 +152,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         recordedScore = null;
         if (PianoPrivacy.Current is not { } grant || grant.Session != sharingAtStart?.Session
             || api?.IsLoggedIn != true || api.LocalUser.Value.Id <= 1 || score.ScoreInfo.User.Id != api.LocalUser.Value.Id
-            || gameplay.Mods.Any(m => m is ModAutoplay or PianoModStopMotion) || score.Replay.Frames.Count == 0)
+            || gameplay.Mods.Any(m => m is ModAutoplay or PianoModTraining) || score.Replay.Frames.Count == 0)
             return;
 
         var playable = (PianoBeatmap)Beatmap;
@@ -191,8 +192,29 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     protected override Playfield CreatePlayfield()
     {
         var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
-        var keyboard = ((PianoBeatmap)Beatmap).CreateKeyboard(() => bindings.MidiVelocity);
-        return new PianoPlayfield(Beatmap.Stages, keyboard);
+        var map = (PianoBeatmap)Beatmap;
+        var keyboard = map.CreateKeyboard(() => bindings.MidiVelocity);
+        var playfield = new PianoPlayfield(Beatmap.Stages, keyboard);
+        if (map.Backing.Length > 0)
+        {
+            var pitches = map.SamplePitches;
+            foreach (var group in map.Backing.GroupBy(n => n.Pitch))
+            {
+                int lane = Array.IndexOf(pitches, group.Key);
+                if (lane < 0) continue;
+                var column = playfield.Stages[0].Columns[lane];
+                column.UnderlayElements.Add(new PianoBackingLane(column, group.ToArray()));
+            }
+        }
+        if (map.AutoplayLanes is { } lanes)
+        {
+            foreach (var column in playfield.Stages[0].Columns)
+                if (lanes[column.Index]) column.Colour = Colour4.FromHex("AAAAAA");
+
+            bindings.Autoplay = new PianoModSideAutoplay.Playback(map.HitObjects, lanes);
+            bindings.HasReplay = HasReplayLoaded;
+        }
+        return playfield;
     }
 
     private partial class PianoPlayfield : ManiaPlayfield
@@ -241,22 +263,25 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     }
 
     protected override PassThroughInputManager CreateInputManager()
-        => new PianoInputManager(Ruleset.RulesetInfo, ((PianoBeatmap)Beatmap).Profile);
+        => new PianoInputManager(Ruleset.RulesetInfo, (PianoBeatmap)Beatmap);
 
     private partial class PianoInputManager : ManiaInputManager
     {
-        public PianoInputManager(RulesetInfo info, PianoProfile profile)
+        public PianoInputManager(RulesetInfo info, PianoBeatmap map)
             : base(info, 0)
         {
-            ((ProfileBindings)KeyBindingContainer).Mappings = profile.Keys.SelectMany((key, lane) =>
-                key.Inputs().Select(input => new KeyBinding(Enum.Parse<InputKey>(input), (ManiaAction)lane))).ToArray();
+            ((ProfileBindings)KeyBindingContainer).Mappings = (
+                from lane in Enumerable.Range(0, map.Profile.Keys.Length)
+                where map.AutoplayLanes?[lane] != true
+                from input in map.Profile.Keys[lane].Inputs()
+                select new KeyBinding(Enum.Parse<InputKey>(input), (ManiaAction)lane)).ToArray();
         }
 
         protected override KeyBindingContainer<ManiaAction> CreateKeyBindingContainer(RulesetInfo ruleset, int variant, SimultaneousBindingMode unique)
             => new ProfileBindings(unique);
     }
 
-    private partial class ProfileBindings(SimultaneousBindingMode mode) : KeyBindingContainer<ManiaAction>(mode)
+    internal partial class ProfileBindings(SimultaneousBindingMode mode) : KeyBindingContainer<ManiaAction>(mode)
     {
         // KeyBindingPressEvent carries only the action. Keep its originating MIDI velocity
         // available during synchronous dispatch, including when the pitch has been remapped.
@@ -274,6 +299,38 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
             {
                 MidiVelocity = previous;
             }
+        }
+
+        public PianoModSideAutoplay.Playback? Autoplay { get; set; }
+        public IBindable<bool>? HasReplay { get; set; }
+
+        // Dispatch through Mania on its frame-stable clock. Replays already contain both hands.
+        protected override void Update()
+        {
+            base.Update();
+            if (Autoplay != null) PlayUntil(Time.Current, GetContainingInputManager().CurrentState);
+        }
+
+        internal void PlayUntil(double time, InputState state)
+        {
+            if (Autoplay == null || HasReplay?.Value == true) return;
+            foreach (var e in Autoplay.TakeUntil(time))
+            {
+                if (e.Down) base.PropagatePressed(KeyBindingInputQueue, state, e.Key, 0, false, false);
+                else base.PropagateReleased(KeyBindingInputQueue, state, e.Key);
+            }
+        }
+
+        // Touch receptors can trigger actions directly, bypassing the keyboard and MIDI mappings.
+        private bool automated(ManiaAction key) => HasReplay?.Value != true && Autoplay?.Owns(key) == true;
+
+        protected override Drawable? PropagatePressed(IEnumerable<Drawable> drawables, InputState state, ManiaAction pressed,
+                                                      float scrollAmount, bool isPrecise, bool repeat) =>
+            automated(pressed) ? null : base.PropagatePressed(drawables, state, pressed, scrollAmount, isPrecise, repeat);
+
+        protected override void PropagateReleased(IEnumerable<Drawable> drawables, InputState state, ManiaAction released)
+        {
+            if (!automated(released)) base.PropagateReleased(drawables, state, released);
         }
 
         public KeyBinding[] Mappings { get; set; } = [];

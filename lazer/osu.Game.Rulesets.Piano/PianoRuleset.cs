@@ -94,8 +94,8 @@ public sealed class PianoRuleset : Ruleset
     public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods = null) => new DrawablePianoRuleset(this, beatmap, mods);
     public override ISkin? CreateSkinTransformer(ISkin skin, IBeatmap beatmap) => beatmap is PianoBeatmap piano ? new PianoSkin(skin, piano) : null;
     public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap beatmap) => new PianoDifficultyCalculator(RulesetInfo, beatmap);
-    public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context) => new ManiaScoreMultiplierCalculator(context);
-    public override ScoreProcessor CreateScoreProcessor() => new ManiaScoreProcessor();
+    public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context) => new PianoScoreMultiplierCalculator(context);
+    public override ScoreProcessor CreateScoreProcessor() => new PianoScoreProcessor(this);
     public override HealthProcessor CreateHealthProcessor(double drainStartTime) => new ManiaHealthProcessor(drainStartTime);
     public override IEnumerable<HitResult> GetValidHitResults() => new ManiaRuleset().GetValidHitResults();
     public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
@@ -105,7 +105,7 @@ public sealed class PianoRuleset : Ruleset
         ModType.DifficultyReduction => [new ManiaModEasy(), new ManiaModNoFail(), new ManiaModHalfTime(), new ManiaModNoRelease()],
         ModType.DifficultyIncrease => [new ManiaModHardRock(), new MultiMod(new ManiaModSuddenDeath(), new ManiaModPerfect()),
             new ManiaModDoubleTime(), new MultiMod(new ManiaModFadeIn(), new ManiaModHidden())],
-        PianoModStopMotion.Category => [new PianoModStopMotion()],
+        PianoModTraining.Category => [new PianoModStopMotion(), new PianoModAutoplayLeft(), new PianoModAutoplayRight()],
         _ => []
     };
 }

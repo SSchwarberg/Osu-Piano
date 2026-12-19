@@ -46,8 +46,11 @@ internal partial class PrismaHud : SkinProvidingContainer
 
     private readonly int keyCount;
 
-    public PrismaHud(int keyCount)
+    private readonly bool hasBacking;
+
+    public PrismaHud(int keyCount, bool hasBacking)
     {
+        this.hasBacking = hasBacking;
         this.keyCount = keyCount;
         Anchor = Origin = Anchor.Centre;
     }
@@ -164,6 +167,52 @@ internal partial class PrismaHud : SkinProvidingContainer
                 }
             }
         });
+
+        if (hasBacking)
+        {
+            var state = new OsuSpriteText
+            {
+                Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, X = -12,
+                Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold)
+            };
+            void refresh()
+            {
+                bool visible = PianoProfiles.Current.ShowAutoplayKeys;
+                state.Text = visible ? "ON" : "OFF";
+                state.Colour = visible ? Colour4.FromHex("61DBF0") : Colour4.FromHex("A1ADBA");
+            }
+
+            refresh();
+            Add(new OsuClickableContainer
+            {
+                Name = "Show auto-play keys",
+                Anchor = Anchor.CentreLeft, Origin = Anchor.TopLeft, Position = new Vector2(6, 44),
+                Size = new Vector2(216, 34), Masking = true, CornerRadius = 5,
+                Children =
+                [
+                    new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("0C1D28") },
+                    new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft, X = 12,
+                        Text = "Show auto-play keys", Font = OsuFont.GetFont(size: 16)
+                    },
+                    state
+                ],
+                Action = () =>
+                {
+                    var library = PianoProfiles.Current;
+                    try
+                    {
+                        PianoProfiles.Save(library with { ShowAutoplayKeys = !library.ShowAutoplayKeys });
+                        refresh();
+                    }
+                    catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+                    {
+                        osu.Framework.Logging.Logger.Error(error, "Could not save auto-play key visibility.");
+                    }
+                }
+            });
+        }
 
         // Keep the serialisable counters as direct children for lazer's HUD editor and layout lookup.
         pieces = Children.Select(d => (d, d.Anchor.HasFlag(Anchor.x0))).ToArray();

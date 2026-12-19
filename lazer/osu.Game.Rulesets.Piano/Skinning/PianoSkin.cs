@@ -40,6 +40,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
         private const float key_height = 76;
         private readonly int[] notes;
         private readonly float laneWidth;
+        private readonly bool hasBacking;
         private readonly bool replaceHitSounds;
         internal static readonly Color4 StageColour = new(12, 14, 18, 255);
         private readonly int firstRightLane;
@@ -55,6 +56,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
             : base(skin)
         {
             profile = map.Profile;
+            hasBacking = map.Backing.Length > 0;
             replaceHitSounds = map.LiveTone != null && (map.KeyboardSound != null || profile.Layout != PianoLayout.OwnSkin);
             if (profile.Layout == PianoLayout.OwnSkin && skin is LegacySkin and not LegacyBeatmapSkin)
                 ownSkin = new ManiaLegacySkinTransformer(skin, new ManiaBeatmap(new StageDefinition(7)) { BeatmapInfo = map.BeatmapInfo });
@@ -81,7 +83,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
         public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
         {
             if (lookup is GlobalSkinnableContainerLookup { Lookup: GlobalSkinnableContainers.MainHUDComponents } hud)
-                return hud.Ruleset == null ? new Container { RelativeSizeAxes = Axes.Both } : new PrismaHud(notes.Length);
+                return hud.Ruleset == null ? new Container { RelativeSizeAxes = Axes.Both } : new PrismaHud(notes.Length, hasBacking);
 
             if (lookup is SkinComponentLookup<HitResult> hit && hit.Component is
                 HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Ok or HitResult.Meh or HitResult.Miss)
@@ -519,6 +521,16 @@ namespace osu.Game.Rulesets.Piano.Skinning
             }
         }
 
+        // Colour only the key face. A real press lights the separate layer above it.
+        private static void bindBackingKey(Column column, Sprite face, bool black)
+        {
+            var lane = column.UnderlayElements.Children.OfType<PianoBackingLane>().FirstOrDefault();
+            if (lane == null) return;
+
+            var tint = black ? Colour4.FromHex("719AB8") : Colour4.FromHex("627B92");
+            face.OnUpdate += _ => face.Colour = lane.IsPlaying ? tint : Colour4.White;
+        }
+
         private partial class RectangleKeys(PianoSkin skin) : CompositeDrawable, IKeyBindingHandler<ManiaAction>
         {
             private readonly IBindable<ScrollingDirection> direction = new Bindable<ScrollingDirection>();
@@ -533,6 +545,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
                 bool black = column.Index % 2 == 1;
                 var face = Artwork(textures, black ? "ebony" : "ivory");
                 light = Artwork(textures, black ? "ebony-lit" : "ivory");
+                bindBackingKey(column, face, black);
                 light.Colour = skin.standardLaneColour(column.Index);
                 light.Alpha = 0;
                 var caption = skin.label(column.Index, black ? Color4.White : Color4.Black, names, includeOctave: true);
@@ -635,6 +648,7 @@ namespace osu.Game.Rulesets.Piano.Skinning
                 string materialName = black ? "ebony" : "ivory";
                 var face = Artwork(textures, materialName);
                 light = Artwork(textures, black ? "ebony-lit" : "ivory");
+                bindBackingKey(column, face, black);
                 light.Colour = skin.accent(column.Index);
                 light.Alpha = 0;
                 var caption = skin.label(column.Index, black ? Color4.White : Color4.Black, names, includeOctave: true);

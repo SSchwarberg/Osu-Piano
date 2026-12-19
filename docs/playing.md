@@ -62,9 +62,18 @@ MIDI presets label keys with pitches such as C4 or F♯4. Falling notes show the
 
 Move the mouse during a song to reveal the arrows on either side. Each arrow toggles one sidebar. The playfield expands into the available space and remembers your choice. The arrows fade after 1.2 seconds of inactivity. The Piano Prisma sidebars show song progress, health, score, accuracy, combo, hit statistics and active mods.
 
+On songs with automatic accompaniment, play the bright notes. The dim notes play by themselves and never affect your score or combo. Open the left Piano Prisma sidebar and click **Show auto-play keys** to hide or restore the dim notes. The accompaniment keeps playing either way. The setting is remembered between songs.
+
 ## Practice a difficult passage
 
-- **Stop Motion** waits at each note or chord until you play it. Look under **Fun** in the standalone ruleset or **Training** in the custom client. Stop Motion plays stay local.
+Open **Mods → Training** (shown as **Fun** on some clients). Choose **Auto-Play Left** to practice your right hand or **Auto-Play Right** to practice your left. The darker side plays automatically. The split falls at the octave change nearest the middle. A keyboard spanning one octave or less splits in the middle. A single key stays manual.
+
+**Stop Motion** waits for you at each note or chord. With one side on Auto-Play, it waits only for your part.
+
+Both hands count toward your score, combo and accuracy. Each training mod halves your points. Combining Stop Motion with either side gives you 25% of the usual points. Training scores are unranked and stay local.
+
+### Other practice tips
+
 - **No Fail** keeps the song moving even if you miss notes. It reduces [performance points](online.md#performance-points).
 - For a long note, hold the key until the end of the bar reaches the keyboard.
 

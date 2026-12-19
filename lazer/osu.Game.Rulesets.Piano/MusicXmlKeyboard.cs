@@ -15,6 +15,10 @@ namespace osu.Game.Rulesets.Piano;
 
 internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaAction>
 {
+    internal const double BackingGain = 0.65;
+    private readonly PianoBackingNote[] backing;
+    private int nextBacking;
+    private double lastTime = double.NegativeInfinity;
     internal const int ReferenceVelocity = 90;
     private readonly string tone;
     private readonly Func<byte?> readMidiVelocity;
@@ -23,8 +27,9 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
 
     private readonly bool muteBackingTrack;
 
-    public MusicXmlKeyboard(int[] pitches, Func<byte?> readMidiVelocity, string tone = "", bool muteBackingTrack = true)
+    public MusicXmlKeyboard(int[] pitches, Func<byte?> readMidiVelocity, string tone = "", bool muteBackingTrack = true, PianoBackingNote[]? backing = null)
     {
+        this.backing = backing ?? [];
         this.tone = tone;
         this.muteBackingTrack = muteBackingTrack;
         this.pitches = pitches;
@@ -34,7 +39,7 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
         RelativeSizeAxes = Axes.Both;
     }
 
-    private readonly Dictionary<ManiaAction, (SampleChannel Channel, double Gain)> held = new();
+    private readonly Dictionary<(int Lane, bool Automatic), (SampleChannel Channel, double Gain, double End)> held = new();
     private readonly List<(SampleChannel Channel, double Volume, double Time)> releasing = new();
     private readonly IBindable<bool> playbackDisabled = new BindableBool();
     private readonly BindableDouble silent = new(0);
@@ -79,7 +84,7 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
     public bool OnPressed(KeyBindingPressEvent<ManiaAction> e)
     {
         int lane = (int)e.Action;
-        if ((uint)lane < keys.Length && !playbackDisabled.Value && !held.ContainsKey(e.Action))
+        if ((uint)lane < keys.Length && !playbackDisabled.Value && !held.ContainsKey((lane, false)))
         {
             int velocity = readMidiVelocity() ?? ReferenceVelocity;
             if (velocity == 0) return false;
@@ -93,17 +98,20 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
             };
             var channel = sample.GetChannel();
             // All three timbres are matched at the attack. Span 12 dB across audible MIDI velocities.
-            double decibels = -12 * (127 - velocity) / 126d;
-            held.Add(e.Action, (channel, Math.Pow(10, decibels / 20)));
+            held.Add((lane, false), (channel, velocityGain(velocity), double.PositiveInfinity));
             updateMix();
             channel.Play();
         }
         return false; // The same press still has to reach the mania judgement handler.
     }
 
-    public void OnReleased(KeyBindingReleaseEvent<ManiaAction> e)
+    private static double velocityGain(int velocity) => Math.Pow(10, -12 * (127 - velocity) / 126d / 20);
+
+    public void OnReleased(KeyBindingReleaseEvent<ManiaAction> e) => release(((int)e.Action, false));
+
+    private void release((int Lane, bool Automatic) key)
     {
-        if (!held.Remove(e.Action, out var voice)) return;
+        if (!held.Remove(key, out var voice)) return;
 
         releasing.Add((voice.Channel, voice.Gain, Time.Current));
     }
@@ -111,7 +119,45 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
     protected override void Update()
     {
         base.Update();
+        if (backing.Length > 0) updateBacking();
         if (held.Count > 0 || releasing.Count > 0) updateMix();
+    }
+
+    private void updateBacking()
+    {
+        double now = Time.Current;
+        if (playbackDisabled.Value || gameplayClock?.IsPaused.Value == true || gameplayClock?.IsRewinding == true ||
+            editorClock?.IsRunning == false || now < lastTime)
+        {
+            if (nextBacking > 0)
+            {
+                for (int lane = 0; lane < keys.Length; lane++)
+                    if (held.Remove((lane, true), out var voice)) voice.Channel.Stop();
+                nextBacking = 0;
+            }
+            lastTime = now;
+            return;
+        }
+
+        lastTime = now;
+        foreach (var (key, voice) in held)
+            if (key.Automatic && voice.End <= now) release(key);
+
+        // Skip elapsed notes on seek. A backing voice never sends an input event,
+        // even if the player is pressing the very same key.
+        while (nextBacking < backing.Length && backing[nextBacking].Start <= now)
+        {
+            var note = backing[nextBacking++];
+            if (note.End <= now) continue;
+            int lane = Array.IndexOf(pitches, note.Pitch);
+            if (lane < 0) continue;
+            release((lane, true));
+            var channel = keys[lane].Normal.GetChannel();
+            double gain = BackingGain * velocityGain(ReferenceVelocity);
+            held.Add((lane, true), (channel, gain, note.End));
+            updateMix();
+            channel.Play();
+        }
     }
 
     private void updateMix()

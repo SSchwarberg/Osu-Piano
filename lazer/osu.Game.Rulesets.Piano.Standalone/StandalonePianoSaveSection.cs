@@ -297,7 +297,7 @@ internal partial class StandalonePianoSaveSection : SetupSection
         const string general = "[General]";
         int header = body.IndexOf(general, StringComparison.Ordinal);
         if (header < 0) throw new InvalidDataException("The encoder omitted the general settings.");
-        return $"{PianoFileDecoder.Header}{keys}\n" + body.Insert(header + general.Length, $"\nPianoSound: {preset}");
+        return $"{PianoFileDecoder.Header}{keys}\n" + body.Insert(header + general.Length, $"\nPianoSound: {preset}" + string.Concat(chart.Backing.Select(n => $"\n{n}")));
     }
 }
 internal partial class StandalonePianoComposer(PianoRuleset ruleset) : ManiaHitObjectComposer(ruleset)
