@@ -55,7 +55,7 @@ The **Backups** tab can read a local JSON report from the file named by `PIANO_B
 
 ## Publish native maps and packs
 
-1. Open **Native maps**. Select a native `.osu` difficulty (up to 16 MiB) or an `.osz` archive (up to 1 GiB).
+1. Open **Native maps**. Drop one native `.osu` difficulty (up to 16 MiB) or `.osz` song pack (up to 1 GiB) onto the page, or select **Browse**.
 2. Choose **Unranked** to allow scores without PP, or **Ranked** to award PP for all included difficulties. Click **Upload**.
 3. In the client, open **Songs → Refresh song list**. The browser requests `/v1/song-packs` and lists each pack once.
 

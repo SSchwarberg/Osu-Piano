@@ -48,7 +48,17 @@
 <th></th></tr></thead><tbody id="scores-list"></tbody></table></section>
 <div class="score-actions"><div id="scores-pages" class="pager"></div><button type="button" id="purge-player">Purge all scores</button></div></div>
 </div><div data-panel="maps" hidden>
-<form id="chart-form" class="bar"><label>Song or song pack<input id="chart-file" type="file" accept=".osu,.osz" required></label><label id="rank-choice">Status<select id="upload-rank"><option value="publish">Unranked</option><option value="rank">Ranked</option></select></label><button id="rank-submit">Upload</button><button type="button" id="cancel-replace" hidden>Cancel replacement</button></form>
+<form id="chart-form" class="bar">
+  <label id="chart-drop">
+    <input id="chart-file" type="file" accept=".osu,.osz" required aria-label="Song or song pack" aria-describedby="chart-hint">
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+    <span><strong id="chart-name">Drop a song or song pack here</strong>
+      <small id="chart-hint">.osu up to 16 MiB <span id="pack-hint">· .osz up to 1 GiB</span></small></span>
+    <span class="browse">Browse</span>
+  </label>
+  <label id="rank-choice">Status<select id="upload-rank"><option value="publish">Unranked</option><option value="rank">Ranked</option></select></label>
+  <button id="rank-submit">Upload</button><button type="button" id="cancel-replace" hidden>Cancel replacement</button>
+</form>
 <p id="replacement-help" hidden>Choose the updated .osu difficulty to rank. Scores on the previous revision stay in history and earn 0 PP. The original song pack keeps its existing files.</p>
 <div class="bar"><label>Name<input id="maps-name" type="search" maxlength="128" placeholder="Beatmap, artist or difficulty"></label><label>Show maps<select id="admin-map-status"><option value="">All rank statuses</option><option value="ranked">Ranked</option><option value="unranked">Unranked</option></select></label><div id="maps-pages" class="pager"></div></div>
 <section><table class="native-map-table"><thead><tr><th>Beatmap</th><th>Difficulties</th><th>Scoring players</th><th>Download</th></tr></thead><tbody id="maps-list"></tbody></table></section>

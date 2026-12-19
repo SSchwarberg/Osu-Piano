@@ -608,6 +608,47 @@ function setupModeration() {
     const pages = {users: 1, scores: 1, maps: 1, uploads: 1, warnings: 1};
     const requests = {users: 0, scores: 0, maps: 0, uploads: 0, warnings: 0};
     const status = byId("moderation-status");
+    const chartFile = byId("chart-file");
+    const chartDrop = byId("chart-drop");
+    const mapsPanel = chartDrop.closest("[data-panel]");
+
+    function showChartSelection() {
+        byId("chart-name").textContent = chartFile.files[0]?.name ||
+            (replacement ? "Drop a replacement difficulty here" : "Drop a song or song pack here");
+    }
+    function selectChart(files) {
+        const file = files[0];
+        let error = "";
+        if (files.length !== 1) error = "Choose one file at a time.";
+        else if (replacement && !/\.osu$/i.test(file.name)) error = "Choose an .osu file to replace a difficulty.";
+        else if (!/\.os[uz]$/i.test(file.name)) error = "Choose an .osu difficulty or an .osz song pack.";
+        else if (!file.size) error = "Choose a non-empty file.";
+        else if (/\.osu$/i.test(file.name) && file.size > 16 * 1024 ** 2) error = "A difficulty may be up to 16 MiB.";
+        else if (file.size > 1024 ** 3) error = "A song pack may be up to 1 GiB.";
+        if (error) chartFile.value = "";
+        else if (files !== chartFile.files) chartFile.files = files;
+        status.textContent = error;
+        showChartSelection();
+    }
+    chartFile.onchange = () => selectChart(chartFile.files);
+    // Keep dropped files on the same form and confirmation path as picked files.
+    document.addEventListener("dragover", event => {
+        if (mapsPanel.hidden || !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = saving ? "none" : "copy";
+        chartDrop.classList.toggle("dragging", !saving);
+    });
+    document.addEventListener("dragleave", event => {
+        if (!event.relatedTarget) chartDrop.classList.remove("dragging");
+    });
+    document.addEventListener("drop", event => {
+        chartDrop.classList.remove("dragging");
+        if (mapsPanel.hidden || !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        if (saving) return;
+        selectChart(event.dataTransfer.files);
+        (chartFile.files.length ? chartDrop : status).scrollIntoView({block:"nearest"});
+    });
     function button(text, click) {
         const element = document.createElement("button");
         element.type = "button";
@@ -619,11 +660,13 @@ function setupModeration() {
         replacement = hash;
         byId("rank-submit").textContent = hash ? "Replace " + title : "Upload";
         byId("rank-choice").hidden = !!hash;
-        byId("chart-file").accept = hash ? ".osu" : ".osu,.osz";
-        byId("chart-file").value = "";
+        chartFile.accept = hash ? ".osu" : ".osu,.osz";
+        chartFile.value = "";
+        byId("pack-hint").hidden = !!hash;
+        showChartSelection();
         byId("cancel-replace").hidden = !hash;
         byId("replacement-help").hidden = !hash;
-        if (hash) byId("chart-file").focus();
+        if (hash) chartFile.focus();
     }
     async function submit(data, message) {
         if (saving) return false;
@@ -869,7 +912,7 @@ function setupModeration() {
     byId("cancel-replace").onclick = () => chooseMap(null);
     byId("chart-form").onsubmit = async e => {
         e.preventDefault();
-        const file = byId("chart-file").files[0], previous = replacement;
+        const file = chartFile.files[0], previous = replacement;
         if (!file || saving) return;
         if (previous && !confirm("Replace the selected revision with " + file.name + "? The previous revision will earn 0 PP.")) return;
         if (!previous && /\.osz$/i.test(file.name) && !confirm("Publish " + file.name + " as " + (byId("upload-rank").value === "rank" ? "ranked" : "unranked") + "? This replaces any pack with the same filename.")) return;
@@ -893,6 +936,7 @@ function setupModeration() {
     async function uploadFile(file, action, revision) {
         if (saving) return;
         saving = true;
+        chartFile.disabled = byId("rank-submit").disabled = true;
         status.textContent = "Uploading " + file.name + "…";
         try {
             const headers = {"Content-Type":"application/octet-stream", "X-Piano-Admin":"1", "X-Piano-Filename":encodeURIComponent(file.name)};
@@ -907,7 +951,10 @@ function setupModeration() {
             await load("maps");
             return true;
         } catch (error) { status.textContent = error.message; }
-        finally { saving = false; }
+        finally {
+            saving = false;
+            chartFile.disabled = byId("rank-submit").disabled = false;
+        }
     }
     function selectPackage(hash) {
         const input = byId("package-file");
