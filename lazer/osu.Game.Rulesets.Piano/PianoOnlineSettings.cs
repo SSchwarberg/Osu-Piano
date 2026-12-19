@@ -64,7 +64,7 @@ internal partial class PianoOnlineSettings : FillFlowContainer
         live.Disabled = replays.Disabled = grant == null;
         notice.Text = online.Disabled ? "Sign in to osu! to enable sharing. Local play, song downloads and manual update checks remain available."
             : grant == null ? "Your scores stay on this device. Enable online features to join public rankings."
-            : $"Public scores enabled for {api.LocalUser.Value.Username}. Live spectating streams your play to viewers. Shared top 50 replays are public. Turning sharing off stops future uploads.";
+            : $"Public scores, including training plays, enabled for {api.LocalUser.Value.Username}. Live spectating streams your play to viewers. Shared top 50 replays are public. Turning sharing off stops future uploads.";
         syncing = false;
     }
 
@@ -105,7 +105,7 @@ internal partial class PianoOnlineSettings : FillFlowContainer
             online.Value = false;
             syncing = false;
             confirming = api.LocalUser.Value.Id;
-            notice.Text = $"Enable public rankings for {api.LocalUser.Value.Username} on {PianoOnline.Client.BaseAddress!.Host}? Piano sends your osu! ID, name, country, team, eligible scores and missing charts. Profiles and scores are public. Live play and replay sharing stay off until you enable them.";
+            notice.Text = $"Enable public rankings for {api.LocalUser.Value.Username} on {PianoOnline.Client.BaseAddress!.Host}? Piano sends your osu! ID, name, country, team, eligible scores (including training plays) and missing charts. Profiles and scores are public. Live play and replay sharing stay off until you enable them.";
             confirm.Show();
             cancel.Show();
         });

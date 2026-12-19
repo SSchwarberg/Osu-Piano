@@ -119,6 +119,12 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
     protected override void Update()
     {
         base.Update();
+        if (Retrying)
+        {
+            stopVoices();
+            nextBacking = 0;
+            return;
+        }
         if (backing.Length > 0) updateBacking();
         if (held.Count > 0 || releasing.Count > 0) updateMix();
     }
@@ -191,6 +197,8 @@ internal partial class MusicXmlKeyboard : Drawable, IKeyBindingHandler<ManiaActi
             channel.Volume.Value = volume * remaining * remaining * mixGain;
         }
     }
+
+    internal bool Retrying { get; set; }
 
     private void stopVoices()
     {

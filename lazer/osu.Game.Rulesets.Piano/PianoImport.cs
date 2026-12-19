@@ -15,7 +15,7 @@ using Realms;
 namespace osu.Game.Rulesets.Piano;
 
 internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, RealmAccess realm, Storage storage,
-                                  Action<Live<BeatmapSetInfo>> imported, bool revisionsOnly)
+                                  Action<Live<BeatmapSetInfo>> imported)
 {
     private static readonly SemaphoreSlim importGate = new(1);
 
@@ -31,12 +31,12 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
     public static bool IsZip(string path) => Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase);
 
     internal static async Task<string> Run(string path, IModelImporter<BeatmapSetInfo> importer, RealmAccess realm, Storage storage,
-                                           Action<Live<BeatmapSetInfo>> imported, bool revisionsOnly = false, string? downloadHash = null)
+                                           Action<Live<BeatmapSetInfo>> imported, string? downloadHash = null)
     {
         await importGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            var session = new PianoImport(importer, realm, storage, imported, revisionsOnly);
+            var session = new PianoImport(importer, realm, storage, imported);
             return await Task.Run(() => session.run(path, downloadHash)).ConfigureAwait(false);
         }
         finally
@@ -59,17 +59,10 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
     {
         try
         {
-            if (File.Exists(path) && (IsZip(path) || revisionsOnly))
+            if (File.Exists(path) && (IsZip(path) || Path.GetExtension(path).Equals(".osz", StringComparison.OrdinalIgnoreCase)))
             {
                 temp = Directory.CreateTempSubdirectory("piano-zip-");
                 string root = temp.CreateSubdirectory("contents").FullName;
-                if (revisionsOnly)
-                {
-                    using var archive = ZipFile.OpenRead(path);
-                    var maps = archive.Entries.Where(e => e.FullName == e.Name && isChartPath(e.Name)).ToArray();
-                    if (maps.Length == 0 || !maps.All(IsPianoEntry))
-                        return string.Empty;
-                }
                 if (downloadHash != null)
                 {
                     PianoDownload.Extract(path, root, downloadHash);
@@ -172,8 +165,7 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
         if (seen.Contains(fingerprint)) return;
         var set = song?.Edition != null
             ? await MusicXmlLibrary.Import(song, importer, realm, storage).ConfigureAwait(false)
-            : await importRevision(directory, charts, importer, realm, revisionsOnly).ConfigureAwait(false);
-        if (set == null && revisionsOnly) return;
+            : await importRevision(directory, charts, importer, realm).ConfigureAwait(false);
         if (set == null) throw new InvalidDataException("lazer could not import the prepared beatmap.");
 #if PIANO_STANDALONE
         if (set.PerformRead(s => s.Beatmaps.Any(b => b.Ruleset.ShortName != "piano")))
@@ -237,7 +229,15 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
         return result;
     }
 
-    private static async Task<Live<BeatmapSetInfo>?> importRevision(string directory, string[] charts, IModelImporter<BeatmapSetInfo> importer, RealmAccess realm, bool revisionsOnly)
+    private static bool sameFiles(string directory, Dictionary<string, string> existing)
+    {
+        var files = Directory.GetFiles(directory, "*", SearchOption.AllDirectories);
+        if (files.Length != existing.Count) return false;
+        return files.All(path => existing.TryGetValue(Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/'), out string? hash)
+                                 && string.Equals(hash, PianoSong.FileHash(path), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task<Live<BeatmapSetInfo>?> importRevision(string directory, string[] charts, IModelImporter<BeatmapSetInfo> importer, RealmAccess realm)
     {
         var incoming = charts.Select(path =>
         {
@@ -264,14 +264,16 @@ internal sealed class PianoImport(IModelImporter<BeatmapSetInfo> importer, Realm
                     (works.SetEquals(s.Beatmaps.Select(b => (b.Metadata.Source, b.Metadata.Artist, b.Metadata.Title))) ||
                      (previousTitle != null && s.Beatmaps.All(b => b.Metadata.Title == previousTitle && b.Metadata.Source == first.Source &&
                          b.Metadata.Artist == first.Artist) && chartNames.SetEquals(s.Beatmaps.Select(b => b.Path)))))
-                .Select(s => s.Detach()).ToArray();
+                .Select(s => (Set: s.Detach(), Files: s.Files.ToDictionary(f => f.Filename, f => f.File.Hash, StringComparer.Ordinal))).ToArray();
         });
         var notification = new ProgressNotification();
-        if (matches.Length == 0)
-            return revisionsOnly ? null : (await importer.Import(notification, [new ImportTask(directory)]).ConfigureAwait(false)).SingleOrDefault();
+        // ImportAsUpdate runs an online metadata refresh even for a byte-for-byte
+        // repeat. Let the normal importer reuse and verify that set locally.
+        if (matches.Length == 0 || (matches.Length == 1 && sameFiles(directory, matches[0].Files)))
+            return (await importer.Import(notification, [new ImportTask(directory)]).ConfigureAwait(false)).SingleOrDefault();
         Live<BeatmapSetInfo>? set = null;
         foreach (var match in matches)
-            set = await importer.ImportAsUpdate(notification, new ImportTask(directory), match).ConfigureAwait(false)
+            set = await importer.ImportAsUpdate(notification, new ImportTask(directory), match.Set).ConfigureAwait(false)
                   ?? throw new InvalidDataException("Could not update the existing piano set.");
         return set;
     }

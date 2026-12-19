@@ -70,7 +70,32 @@ Open **Mods → Training** (shown as **Fun** on some clients). Choose **Auto-Pla
 
 **Stop Motion** waits for you at each note or chord. With one side on Auto-Play, it waits only for your part.
 
-Both hands count toward your score, combo and accuracy. Each training mod halves your points. Combining Stop Motion with either side gives you 25% of the usual points. Training scores are unranked and stay local.
+### Learn hand positions
+
+Use these two optional training mods separately or together. They follow your chart's keyboard profile and ignore automatic accompaniment and Auto-Play lanes.
+
+| Mod | How to use it |
+| --- | --- |
+| **Hand Position Preview (HPP)** | Match falling notes to the coloured fingers. When your hand needs to move, a bright double arrow beside the incoming note shows the direction. The markers slide to their new keys. You can hide the numbers and set the warning time from one to five seconds. The default is three seconds. |
+| **Adaptive Learning (AL)** | After a miss, listen for the rewind sound and use the two-second countdown to get ready. You can adjust the rewind length and retry limit. The defaults are four seconds and two retries per passage. |
+
+Read both hands from left to right. Each row uses the same five colours in order — cyan, gold, violet, mint and pink. L1 is the left little finger and L5 is the left thumb. R1 is the right thumb and R5 is the right little finger. These are game positions. Standard piano fingering counts from the thumb on both hands.
+
+Match each falling note to the colour of the finger you will use when it reaches the keys. Two notes on the same key can have different colours across a hand change. The markers sit near the strike line and brighten over the last 1.2 seconds before each note. Chords light up together and holds stay lit until release. Custom skin artwork can affect the final tint.
+
+The guide keeps five positions visible for each hand with a manual part, including during rests, as long as that side has five keys. MIDI suggestions follow the upcoming notes and the same split as side Auto-Play. The guide favours C or F positions when they fit. Each black key normally shares a finger with the white key immediately to its right. MIDI reports the key you played and cannot verify which finger you used. On a computer keyboard, follow your assigned keys.
+
+In the left-hand E3 position, the five resting keys are E3, F3, G3, A3 and B3. L4 moves from A3 to G♯3 and L5 moves from B3 to A♯3 as needed. The other markers stay in place. If both keys of a pair sound together, the guide assigns separate fingers.
+
+The cyan **L** arrow guides your left hand and the orange **R** arrow guides your right. Both are part of Hand Position Preview.
+
+Adaptive Learning looks for a break with at least one second before the next note. In a continuous run with less time to prepare, the song waits for you to play the first note or chord. A long hold can move the checkpoint earlier. If you miss an earlier note on the next attempt, you return to the same checkpoint.
+
+Adaptive Learning restores your score, combo, accuracy and health to the rewind point. Only the replacement attempt counts for that section. When you reach the retry limit, the song continues.
+
+Each active mod has its own icon at the bottom of the right sidebar. **Hand Position Preview keeps normal score and PP eligibility.** **Adaptive Learning, Stop Motion and each side Auto-Play mod** multiply your score by 0.25 each. These plays earn **0 PP** and can appear on the [global leaderboard](online.md). Both hands count in side Auto-Play. A song's built-in automatic accompaniment is separate and never affects score or accuracy.
+
+Use **Selected Mods** to compare scores with the same aids.
 
 ### Other practice tips
 

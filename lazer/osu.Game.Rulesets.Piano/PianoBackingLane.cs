@@ -1,7 +1,9 @@
 using System;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
+using osu.Game.Rulesets.Piano.Skinning;
+using osu.Game.Skinning;
 using osu.Game.Rulesets.Mania.UI;
 
 namespace osu.Game.Rulesets.Piano;
@@ -11,6 +13,9 @@ internal partial class PianoBackingLane : CompositeDrawable
 {
     private readonly Column column;
     private readonly PianoBackingNote[] notes;
+    [Resolved]
+    private ISkinSource skin { get; set; } = null!;
+
     private int first;
     internal bool IsPlaying { get; private set; }
 
@@ -40,13 +45,16 @@ internal partial class PianoBackingLane : CompositeDrawable
                 if (start < -1 || start > DrawHeight + 1) break;
                 float end = ToLocalSpace(column.ScreenSpacePositionAtTime(note.End)).Y;
                 if (visible == InternalChildren.Count)
-                    AddInternal(new Box { RelativeSizeAxes = Axes.X, Width = 0.68f, Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre });
+                {
+                    var piece = skin.GetDrawableComponent(new PianoSkin.BackingLookup(column.Index));
+                    if (piece == null) break;
+                    AddInternal(piece);
+                }
 
                 var guide = InternalChildren[visible++];
                 guide.Y = Math.Min(start, end);
                 guide.Height = Math.Max(3, Math.Abs(end - start));
-                guide.Colour = note.Start <= now ? Colour4.FromHex("7792A3") : Colour4.FromHex("47576A");
-                guide.Alpha = 0.8f;
+                guide.Alpha = 1;
             }
         }
         for (int i = visible; i < InternalChildren.Count; i++) InternalChildren[i].Alpha = 0;

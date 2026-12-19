@@ -12,7 +12,7 @@ namespace osu.Game.Rulesets.Piano;
 
 internal static class MusicXmlSong
 {
-    private sealed record Note(int Pitch, decimal Start, decimal End);
+    private sealed record Note(int Pitch, decimal Start, decimal End, bool Tenuto);
 
     private static XElement readXml(Stream stream)
     {
@@ -111,7 +111,7 @@ internal static class MusicXmlSong
             }
         }
         var played = playable.OrderBy(n => n.Start)
-            .Select(n => (n.Pitch, Start: time(n.Start), End: time(n.End), Beats: n.End - n.Start)).ToArray();
+            .Select(n => (n.Pitch, Start: time(n.Start), End: time(n.End), Beats: n.End - n.Start, n.Tenuto)).ToArray();
         var chart = new List<(int Lane, double Start, double End)>(played.Length);
         foreach (var lane in played.GroupBy(n => n.Pitch))
         {
@@ -120,7 +120,8 @@ internal static class MusicXmlSong
             {
                 // A release and a new press in the same replay frame collapse into one held key.
                 double end = Math.Min(note.End, nextStart - 65);
-                bool tap = end - note.Start < 180 || (note.Beats <= 1 && end - note.Start <= 650);
+                // Tenuto requests the written length even on a short beat.
+                bool tap = end - note.Start < 180 || (!note.Tenuto && note.Beats <= 1 && end - note.Start <= 650);
                 chart.Add((note.Pitch - firstPitch + 1, note.Start, tap ? note.Start : end));
                 nextStart = note.Start;
             }
@@ -247,15 +248,16 @@ internal static class MusicXmlSong
                         if (midi is < 21 or > 108 || midi != decimal.Truncate(midi)) throw new InvalidDataException("Piano notes must fall on keys A0–C8.");
                         var key = ((int)midi, (string?)item.Element(ns + "voice") ?? "1");
                         var types = item.Elements(ns + "tie").Select(t => (string?)t.Attribute("type")).ToArray();
+                        bool tenuto = item.Descendants(ns + "articulations").Elements(ns + "tenuto").Any();
                         int index = notes.Count;
                         if (types.Contains("stop"))
                         {
                             if (!ties.Remove(key, out index) || Math.Abs(notes[index].End - start) > 0.0000001m) throw new InvalidDataException("Unmatched MusicXML tie.");
-                            notes[index] = notes[index] with { End = start + duration };
+                            notes[index] = notes[index] with { End = start + duration, Tenuto = notes[index].Tenuto || tenuto };
                         }
                         else
                         {
-                            notes.Add(new Note((int)midi, start, start + duration));
+                            notes.Add(new Note((int)midi, start, start + duration, tenuto));
                         }
                         if (types.Contains("start")) ties.Add(key, index);
                         break;

@@ -19,7 +19,7 @@ For an extracted copy, open **Settings → Gameplay → osu!piano → Import son
 
 ## 4. Play the first phrase
 
-Search for **Hot Cross Buns** in song select and choose **Beginner 1**. Press each key when the note reaches the keyboard.
+Search for **Hot Cross Buns** in song select and choose **Beginner 1**. For coloured finger positions and arrows that show when to move your hands, enable **Hand Position Preview** under **Mods → Training** (or **Fun**). The song starts as usual. Press each key when the matching note reaches the keyboard.
 
 | Note | QWERTY key | On a piano |
 | --- | :---: | --- |

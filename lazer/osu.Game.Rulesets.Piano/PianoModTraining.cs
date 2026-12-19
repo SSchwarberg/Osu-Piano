@@ -5,6 +5,7 @@ namespace osu.Game.Rulesets.Piano;
 
 public abstract class PianoModTraining : Mod
 {
+    internal const double ScoreFactor = 0.25;
 #if PIANO_STANDALONE
     internal const ModType Category = ModType.Fun;
 #else

@@ -30,6 +30,8 @@ internal sealed record PianoSummary(Guid Id, string Map, string Player, long Tot
                                     string ModsJson, int KeyCount, int[] Hits, double ElapsedMs, double Stars, bool Native,
                                     bool SourceLoved, int? SourceOnlineId, bool? SourceRanked, string? ReplayKey)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? UnmodifiedTotal { get; init; }
     public byte[]? Chart { get; init; }
     public PianoReplay? Replay { get; init; }
 }
@@ -41,7 +43,10 @@ internal sealed record PianoPending(PianoSummary Summary, Guid ReplaySession, Pi
         double elapsed = Math.Max(0, play.Frames[^1].Time - Math.Max(0, play.Frames[0].Time));
         var summary = new PianoSummary(play.Id, play.Map, play.Player, play.Total, play.Accuracy, play.Combo, play.Date,
             play.ModsJson, play.Pitches.Length, play.Hits, elapsed, play.Stars, play.Native == true,
-            play.SourceLoved, play.SourceOnlineId, play.SourceRanked, grant.Replays ? Guid.NewGuid().ToString("N") : null);
+            play.SourceLoved, play.SourceOnlineId, play.SourceRanked, grant.Replays ? Guid.NewGuid().ToString("N") : null)
+        {
+            UnmodifiedTotal = play.UnmodifiedTotal
+        };
         return new PianoPending(summary, grant.ReplaySession, grant.Replays
             ? new PianoReplay(play.Pitches, play.Frames, play.MiddleKeyOnRight, play.SpaceRepeats, play.PreferWhiteKeys) : null);
     }
@@ -53,6 +58,8 @@ internal sealed record PianoPending(PianoSummary Summary, Guid ReplaySession, Pi
 internal sealed record PianoSubmission(Guid Id, string Map, string Player, long Total, double Accuracy, int Combo,
                                        DateTimeOffset Date, string ModsJson, int[] Pitches, int[] Hits, PianoFrame[] Frames, double Stars)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? UnmodifiedTotal { get; init; }
     public bool MiddleKeyOnRight { get; init; }
     public bool SpaceRepeats { get; init; }
     public bool PreferWhiteKeys { get; init; }
@@ -77,7 +84,12 @@ internal sealed record PianoSubmission(Guid Id, string Map, string Player, long 
 
         return new PianoSubmission(info.ID, info.BeatmapHash, string.IsNullOrWhiteSpace(info.User.Username) ? "Guest" : info.User.Username,
             info.TotalScore, info.Accuracy, info.MaxCombo, DateTimeOffset.UtcNow, info.ModsJson, pitches,
-            Judgements.Select(j => info.Statistics.GetValueOrDefault(j)).ToArray(), frames.ToArray(), 0) { PreferWhiteKeys = true, MiddleKeyOnRight = true, SpaceRepeats = true };
+            Judgements.Select(j => info.Statistics.GetValueOrDefault(j)).ToArray(), frames.ToArray(), 0)
+        {
+            PreferWhiteKeys = true, MiddleKeyOnRight = true, SpaceRepeats = true,
+            // Total already includes every mod. Let the server check the training ceiling once.
+            UnmodifiedTotal = info.Mods.Any(m => m is PianoModTraining { Ranked: false }) ? info.TotalScoreWithoutMods : null
+        };
     }
 
     public PianoReplayLayout LayoutMod() => new() { SpaceRepeats = { Value = SpaceRepeats }, Pitches = { Value = string.Join(',', Pitches) }, PreferWhiteKeys = { Value = PreferWhiteKeys }, MiddleKeyOnRight = { Value = MiddleKeyOnRight } };
@@ -212,7 +224,7 @@ internal static class PianoOnline
             _ => throw new InvalidDataException("Unknown score submission policy.")
         };
 
-    private sealed record Policy([property: JsonPropertyName("policy")] string PolicyName, bool NeedsChart);
+    private sealed record Policy([property: JsonPropertyName("policy")] string PolicyName, bool NeedsChart, bool TrainingScores = false, bool RankedGuides = false);
 
     private static async Task<byte[]?> readChart(string revision, BeatmapManager? beatmaps, WorkingBeatmap? map)
     {
@@ -259,12 +271,19 @@ internal static class PianoOnline
                 var score = item.Summary;
                 if (score.Map.Length != 64 || !score.Map.All(Uri.IsHexDigit)) continue;
                 string route = $"maps/{score.Map.ToLowerInvariant()}/submission-policy?details=1";
+                bool guides = score.ModsJson.Contains("\"HPP\"") || score.ModsJson.Contains("\"HMG\"");
+                if (score.UnmodifiedTotal.HasValue || guides) route += "&training=1";
                 if (PianoPrivacy.Current != grant) return;
                 var policy = await Client.GetFromJsonAsync<Policy>(score.SourceLoved ? route + "&source=loved" : route).ConfigureAwait(false)
                              ?? throw new InvalidDataException("Missing submission policy.");
                 bool eligible = score.SourceOnlineId > 0 && (score.SourceRanked == true || score.SourceLoved);
                 if (allowed(policy.PolicyName, score.Native, eligible, score.SourceLoved, true))
                 {
+                    // An older server rejects training mods with a permanent HTTP 400.
+                    // Keep the summary in the existing retry queue until support is advertised.
+                    if (score.UnmodifiedTotal.HasValue && !policy.TrainingScores) continue;
+                    // Older servers apply an irreversible quarter-score penalty to visual guides.
+                    if (guides && !policy.RankedGuides) continue;
                     byte[]? chart = policy.NeedsChart ? await readChart(score.Map, beatmaps, map).ConfigureAwait(false) : null;
                     if (policy.NeedsChart && chart == null) continue;
                     var result = await send(api, grant, score with { Chart = chart }).ConfigureAwait(false);

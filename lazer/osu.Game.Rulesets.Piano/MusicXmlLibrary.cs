@@ -24,6 +24,7 @@ internal sealed record MusicXmlEdition(string Title, string Artist, string Diffi
     internal string Tags => (IsPack ? "musicxml piano pack-" : "musicxml piano work-") + id(Artist.Trim().Normalize().ToUpperInvariant(), Title.Trim().Normalize().ToUpperInvariant());
     internal static string? PreviousPackTitle(string title)
     {
+        if (title == "25K Beginner Classics #1") return "25K Beginner Classics";
         if (title == "25K Beginner Game Songs #1") return "25K Beginner Gaming Legends";
         int index = Array.FindIndex(MusicXmlSong.KeyboardSizes, size => title == $"{size}K Song Pack 1");
         return index < 0 ? null : $"Song pack {index + 1}";

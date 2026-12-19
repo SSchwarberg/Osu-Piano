@@ -5,6 +5,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Textures;
+using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
 using osuTK;
 using osuTK.Graphics;
@@ -29,7 +31,7 @@ internal partial class StandardNoteShape(PianoLayout layout, bool leftHand, int 
     }
 
     [BackgroundDependencyLoader(true)]
-    private void load(TextureStore textures, IScrollingInfo? scrolling)
+    private void load(TextureStore textures, IScrollingInfo? scrolling, DrawableRuleset? ruleset, DrawableHitObject? drawable)
     {
         RelativeSizeAxes = part == ShapePart.Hold ? Axes.Both : Axes.X;
         var tint = LaneColour(layout, leftHand, lane);
@@ -39,7 +41,7 @@ internal partial class StandardNoteShape(PianoLayout layout, bool leftHand, int 
             BorderColour = tint
         };
         if (layout is (PianoLayout.Rectangles or PianoLayout.Circles) && part != ShapePart.Socket)
-            face.Add(new NoteGlass(tint, tapGlint: part == ShapePart.Tap));
+            face.Add(new NoteGlass(tint, tapGlint: part == ShapePart.Tap, frame: face));
         else
         {
             face.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = tint, Alpha = part == ShapePart.Socket ? 0.15f : 0.3f });
@@ -50,6 +52,8 @@ internal partial class StandardNoteShape(PianoLayout layout, bool leftHand, int 
                 var glass = PianoSkin.Artwork(textures, dark ? material + "-dark" : material);
                 if (dark && !leftHand) glass.Colour = new Color4(205, 184, 165, 255);
                 face.Add(glass);
+                PianoHandOverlay.BindNoteColour(this, ruleset, drawable,
+                    slot => face.Colour = slot > 0 ? PianoHandOverlay.SlotColour(slot) : Colour4.White);
             }
         }
 

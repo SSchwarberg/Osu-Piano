@@ -24,7 +24,7 @@ Imported charts appear as native Piano maps even when conversions are hidden. Re
 
 ## MusicXML
 
-Export the score at sounding pitch and write out repeats. Both staves share one keyboard. The importer reads chords, voices, rests, ties and tempo changes. Repeated notes leave a small release gap and short notes become taps.
+Export the score at sounding pitch and write out repeats. Both staves share one keyboard. The importer reads chords, voices, rests, ties and tempo changes. Repeated notes leave a small release gap and short notes become taps. Mark a note with tenuto (`<notations><articulations><tenuto/></articulations></notations>`) to keep its written duration as a hold when at least 180 ms are available after allowing for the next press.
 
 ### Set the range, sound and difficulty
 

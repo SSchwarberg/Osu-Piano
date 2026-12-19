@@ -60,12 +60,22 @@ public sealed class PianoModStopMotion : PianoModTraining, IApplicableToDrawable
         private int next;
         private double? waitingAt;
 
+        internal bool Finished => next == attacks.Length;
+
         private double resumeTime = double.NegativeInfinity;
 
         public double LimitTime(double sourceTime)
         {
             double time = Math.Max(sourceTime, resumeTime);
             return waitingAt ?? (next < attacks.Length ? Math.Min(time, attacks[next].StartTime) : time);
+        }
+
+        public void Rewind(double time)
+        {
+            judged.Clear();
+            waitingAt = null;
+            resumeTime = double.NegativeInfinity;
+            while (next > 0 && attacks[next - 1].StartTime >= time) next--;
         }
 
         public void Judge(Note note)

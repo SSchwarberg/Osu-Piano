@@ -100,12 +100,13 @@ public sealed class PianoRuleset : Ruleset
     public override IEnumerable<HitResult> GetValidHitResults() => new ManiaRuleset().GetValidHitResults();
     public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
     {
-        ModType.System => [new PianoReplayLayout()],
+        ModType.System => [new PianoReplayLayout(), new PianoLegacyHandMovement()],
         ModType.Automation => [new PianoModAutoplay()],
         ModType.DifficultyReduction => [new ManiaModEasy(), new ManiaModNoFail(), new ManiaModHalfTime(), new ManiaModNoRelease()],
         ModType.DifficultyIncrease => [new ManiaModHardRock(), new MultiMod(new ManiaModSuddenDeath(), new ManiaModPerfect()),
             new ManiaModDoubleTime(), new MultiMod(new ManiaModFadeIn(), new ManiaModHidden())],
-        PianoModTraining.Category => [new PianoModStopMotion(), new PianoModAutoplayLeft(), new PianoModAutoplayRight()],
+        PianoModTraining.Category => [new PianoModStopMotion(), new PianoModAutoplayLeft(), new PianoModAutoplayRight(),
+                                      new PianoModHandPositionPreview(), new PianoModAdaptiveLearning()],
         _ => []
     };
 }

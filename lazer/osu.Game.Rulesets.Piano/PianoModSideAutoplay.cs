@@ -41,6 +41,16 @@ public abstract class PianoModSideAutoplay : PianoModTraining, IApplicableToBeat
         var keys = map.Profile.Keys;
         if (keys.Length < 2) return;
 
+        var (lanes, split) = HandSplit(map);
+        map.AutoplaySplit = split;
+        map.AutoplayLanes = new bool[lanes.Length];
+        for (int i = 0; i < lanes.Length; i++)
+            map.AutoplayLanes[lanes[i]] = (i < split) == Left;
+    }
+
+    internal static (int[] Lanes, int Split) HandSplit(PianoBeatmap map)
+    {
+        var keys = map.Profile.Keys;
         // MIDI columns are positioned by pitch, even for custom bindings in a different order.
         var lanes = Enumerable.Range(0, keys.Length).ToArray();
         if (map.Profile.Layout == PianoLayout.Midi)
@@ -54,10 +64,7 @@ public abstract class PianoModSideAutoplay : PianoModTraining, IApplicableToBeat
                         .Where(i => keys[lanes[i - 1]].Pitch / 12 != keys[lanes[i]].Pitch / 12)
                         .MinBy(i => Math.Abs(2 * i - lanes.Length));
 
-        map.AutoplaySplit = split;
-        map.AutoplayLanes = new bool[lanes.Length];
-        for (int i = 0; i < lanes.Length; i++)
-            map.AutoplayLanes[lanes[i]] = (i < split) == Left;
+        return (lanes, split);
     }
 
     internal sealed class Playback(IEnumerable<ManiaHitObject> notes, bool[] lanes)
@@ -65,6 +72,11 @@ public abstract class PianoModSideAutoplay : PianoModTraining, IApplicableToBeat
         private readonly (double Time, ManiaAction Key, bool Down)[] events =
             PianoModAutoplay.KeyEvents(notes.Where(note => lanes[note.Column])).ToArray();
         private int next;
+
+        public void Rewind(double time)
+        {
+            while (next > 0 && events[next - 1].Time >= time) next--;
+        }
 
         public bool Owns(ManiaAction key) => (uint)key < lanes.Length && lanes[(int)key];
 

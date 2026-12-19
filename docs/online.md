@@ -17,7 +17,9 @@ Switch off online features to stop future uploads. Previous results remain visib
 | A published native Piano difficulty | Accepts scores even if unranked. Only ranked difficulties award performance points. |
 | A private, unknown or deactivated native chart | Stays local. |
 | An osu!standard or osu!mania conversion | Requires a submitted Ranked or Loved source. For a new revision, the server needs the chart and its status. |
-| Autoplay, Auto-Play Left, Auto-Play Right, Stop Motion or a replay | No score upload. |
+| Hand Position Preview | Normal score and PP rules apply. |
+| Auto-Play Left, Auto-Play Right, Stop Motion or Adaptive Learning | Eligible scores appear on the same boards. Each training mod multiplies the score by 0.25. These plays earn 0 PP. |
+| Full Autoplay, a chart with every note automated or a replay | No score upload. |
 
 Pending summaries are stored under `Osu-Piano/pending-summaries` in your local application data directory. When replay sharing is enabled the local queue also holds replay data. Piano retries when you pass another song or load a leaderboard and discards entries older than seven days on retry. Turning online features off retires the queue. Enabling them again starts a new one.
 
@@ -39,7 +41,7 @@ Turn on **Share leaderboard replays** to let Piano send recorded pitches, layout
 
 Open a player's profile and select the keyboard icon to see global and country ranks, performance points (PP), ranked score, mean accuracy, play count, total score, best combo and hit statistics. Select another mode icon to return to its stats.
 
-Only your highest score on each ranked chart contributes its PP to your overall ranking. A higher score can replace a play worth more PP, reducing your total. Equal PP totals share a rank. Native charts with identical notes and difficulty settings share a PP contribution even after renaming. Their score lists remain separate. Ranked score uses the highest score per ranked chart.
+Your highest score without a training penalty on each ranked chart contributes its PP to your overall ranking. A higher training score can win the chart leaderboard while preserving your previous PP. A higher regular score can replace a play worth more PP, reducing your total. Equal PP totals share a rank. Native charts with identical notes and difficulty settings share a PP contribution even after renaming. Their score lists remain separate. Ranked score uses the highest score per ranked chart.
 
 The client calculates stars for the layout and mods you played. The server adjusts the base PP as follows.
 

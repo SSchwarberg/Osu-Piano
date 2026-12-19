@@ -1,7 +1,10 @@
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.UI;
 using osuTK;
 using osuTK.Graphics;
 
@@ -9,15 +12,38 @@ namespace osu.Game.Rulesets.Piano.Skinning;
 
 internal partial class NoteGlass : CompositeDrawable
 {
-    public NoteGlass(Color4 tint, bool tapGlint = false)
+    private readonly Box surface;
+    private readonly Color4 original;
+    private readonly Container? frame;
+
+    public NoteGlass(Color4 tint, bool tapGlint = false, Container? frame = null)
     {
         RelativeSizeAxes = Axes.Both;
-        var shade = new Color4(tint.R * 0.42f, tint.G * 0.42f, tint.B * 0.42f, 1);
-        AddInternal(new Box { RelativeSizeAxes = Axes.Both, Colour = ColourInfo.GradientHorizontal(tint, shade) });
+        original = tint;
+        this.frame = frame;
+        AddInternal(surface = new Box { RelativeSizeAxes = Axes.Both, Colour = gradient(tint) });
         if (tapGlint)
             AddInternal(reflection(0.28f, 7));
         AddInternal(endShade(Anchor.TopCentre));
         AddInternal(endShade(Anchor.BottomCentre));
+    }
+
+    [BackgroundDependencyLoader(true)]
+    private void load(DrawableRuleset? ruleset, DrawableHitObject? drawable)
+    {
+        // Preserve the white caption, glint and hold feedback.
+        PianoHandOverlay.BindNoteColour(this, ruleset, drawable, slot =>
+        {
+            Color4 tint = slot > 0 ? PianoHandOverlay.SlotColour(slot) : original;
+            surface.Colour = gradient(tint);
+            if (frame != null) frame.BorderColour = tint;
+        });
+    }
+
+    private static ColourInfo gradient(Color4 tint)
+    {
+        var shade = new Color4(tint.R * 0.42f, tint.G * 0.42f, tint.B * 0.42f, 1);
+        return ColourInfo.GradientHorizontal(tint, shade);
     }
 
     private static Container reflection(float position, float height)

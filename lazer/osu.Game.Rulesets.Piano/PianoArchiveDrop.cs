@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -20,49 +22,89 @@ internal partial class PianoArchiveDrop : Component, ICanAcceptFiles
     [Resolved] private Storage storage { get; set; } = null!;
     [Resolved] private INotificationOverlay notifications { get; set; } = null!;
 
-    public IEnumerable<string> HandledExtensions => [".zip", ".osz"];
+    private bool registered;
+
+    public IEnumerable<string> HandledExtensions => [".zip", .. beatmaps.HandledExtensions];
 
     protected override void LoadComplete()
     {
         base.LoadComplete();
+        // File drops go to every matching handler. Register one dispatcher so
+        // lazer cannot consume an OSZ while Piano is still updating the same set.
+        game.UnregisterImportHandler(beatmaps);
         game.RegisterImportHandler(this);
+        registered = true;
     }
 
     protected override void Dispose(bool isDisposing)
     {
-        if (isDisposing && IsLoaded) game.UnregisterImportHandler(this);
+        if (isDisposing && registered)
+        {
+            registered = false;
+            game.UnregisterImportHandler(this);
+            game.RegisterImportHandler(beatmaps);
+        }
         base.Dispose(isDisposing);
     }
 
-    public async Task Import(params string[] paths)
+    public Task Import(params string[] paths) => Dispatch(paths, importPiano, beatmaps.Import);
+
+    internal static async Task Dispatch(string[] paths, Func<string, Task> piano, Func<string[], Task> standard)
     {
-        foreach (var path in paths)
+        var other = new List<string>();
+        foreach (string path in paths.Distinct(StringComparer.Ordinal))
         {
-            // lazer also dispatches filesystem .osz drops to its normal importer. Reconcile
-            // known Piano revisions first. The host can then recognise the identical set.
-            bool zip = PianoImport.IsZip(path);
-            try
+            if (PianoImport.IsZip(path) || isPianoSet(path))
+                await piano(path).ConfigureAwait(false);
+            else
+                other.Add(path);
+        }
+        if (other.Count > 0) await standard(other.ToArray()).ConfigureAwait(false);
+    }
+
+    private static bool isPianoSet(string path)
+    {
+        if (!Path.GetExtension(path).Equals(".osz", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var archive = ZipFile.OpenRead(path);
+            var charts = archive.Entries.Where(e => e.FullName == e.Name && Path.GetExtension(e.Name).Equals(".osu", StringComparison.OrdinalIgnoreCase));
+            return charts.Any() && charts.All(PianoImport.IsPianoEntry);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Let the standard importer handle other supported archive formats and report unreadable files.
+            return false;
+        }
+    }
+
+    private async Task importPiano(string path)
+    {
+        try
+        {
+            bool notifySummary = true;
+            string result = await PianoImport.Run(path, beatmaps, realm, storage, set =>
             {
-                string result = await PianoImport.Run(path, beatmaps, realm, storage, _ => { }, revisionsOnly: !zip).ConfigureAwait(false);
-                if (zip) notify(result);
-            }
-            catch (Exception ex)
-            {
-                if (zip) notify(PianoFolderDrop.DescribeFailure(ex));
-            }
+                if (PianoImport.IsZip(path)) return;
+                PianoImport.NotifyImported(beatmaps, game, set);
+                notifySummary = false;
+            }).ConfigureAwait(false);
+            if (notifySummary) notify(result);
+        }
+        catch (Exception ex)
+        {
+            notify(PianoFolderDrop.DescribeFailure(ex));
         }
     }
 
     public async Task Import(ImportTask[] tasks, ImportParameters parameters = default)
     {
-        foreach (var task in tasks)
+        // API and download tasks are single-dispatch. Preserve their original
+        // streams, import parameters and batching.
+        var standard = tasks.Where(t => !PianoImport.IsZip(t.Path)).ToArray();
+        if (standard.Length > 0) await beatmaps.Import(standard, parameters).ConfigureAwait(false);
+        foreach (var task in tasks.Where(t => PianoImport.IsZip(t.Path)))
         {
-            if (!PianoImport.IsZip(task.Path))
-            {
-                // API and download tasks are single-dispatch and belong to lazer.
-                await beatmaps.Import([task], parameters).ConfigureAwait(false);
-                continue;
-            }
             if (task.Stream == null) await Import(task.Path).ConfigureAwait(false);
             else
             {

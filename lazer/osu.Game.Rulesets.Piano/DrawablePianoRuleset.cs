@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Audio.Sample;
 using osu.Framework.Extensions;
 using osu.Framework.Testing;
 using osu.Game.Scoring;
@@ -22,6 +23,7 @@ using osu.Framework.Input.States;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Beatmaps;
+using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Piano.Skinning;
@@ -96,31 +98,72 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
 
     [Resolved(canBeNull: true)] private GameplayClockContainer? clockContainer { get; set; }
     private FramedBeatmapClock? songClock;
+    private PianoHandGuide? guide;
+    internal PianoHandGuide? HandGuide => guide;
+    private PianoAdaptivePlayback? adaptive;
+    private MusicXmlKeyboard? keyboard;
+    private Sample? rewindSound;
+    private PianoModStopMotion.Playback? waitForInput => StopMotion ?? adaptive?.Entry;
     internal PianoModStopMotion.Playback? StopMotion { get; set; }
 
     protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
     {
         var dependencies = base.CreateChildDependencies(parent);
-        if (!Mods.Any(mod => mod is PianoModStopMotion) || parent.Get<GameplayClockContainer>() is not { } source)
+        if (!Mods.Any(mod => mod is PianoModStopMotion or PianoModAdaptiveLearning) || parent.Get<GameplayClockContainer>() is not { } source)
             return dependencies;
+
+        // The parent sample store does not include ruleset resources.
+        if (Mods.Any(mod => mod is PianoModAdaptiveLearning))
+            rewindSound = dependencies.Get<ISampleStore>().Get("Piano/rewind.ogg");
 
         var practiceDependencies = new DependencyContainer(dependencies);
         practiceDependencies.CacheAs<IGameplayClock>(new PianoModStopMotion.JudgementClock(source,
-            time => gameplay == null || HasReplayLoaded.Value ? time : StopMotion?.LimitTime(time) ?? time));
+            time => gameplay == null || HasReplayLoaded.Value ? time : adaptive?.ReferenceTime ?? waitForInput?.LimitTime(time) ?? time));
         return practiceDependencies;
     }
 
     protected override void Update()
     {
         base.Update();
-        if (StopMotion == null || gameplay == null || clockContainer == null || clockContainer.IsPaused.Value || HasReplayLoaded.Value) return;
+        if (StopMotion == null && guide == null) return;
+        if (gameplay == null || clockContainer == null || clockContainer.IsPaused.Value || HasReplayLoaded.Value)
+        {
+            if (guide != null) guide.Enabled = false;
+            return;
+        }
+        if (guide != null) guide.Enabled = !gameplay.HasCompleted;
+        if (adaptive == null && StopMotion == null) return;
         songClock ??= clockContainer.ChildrenOfType<FramedBeatmapClock>().FirstOrDefault();
-        if (songClock != null) StopMotion.Update(songClock, clockContainer.Seek, gameplay.HasCompleted);
+        if (songClock == null) return;
+        if (adaptive is { Pending: true } && !gameplay.HasFailed && !gameplay.HasQuit)
+        {
+            live?.Close();
+            live = null;
+            if (adaptive.ReferenceTime == null)
+            {
+                ((ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer).ReleaseAutomaticKeys();
+                if (keyboard != null) keyboard.Retrying = true;
+                rewindSound?.Play();
+            }
+            if (adaptive.Update(FrameStableClock.CurrentTime, clockContainer.Clock.ElapsedFrameTime, songClock, clockContainer.Seek, resetAfterRetry)) return;
+            if (keyboard != null) keyboard.Retrying = false;
+        }
+        waitForInput?.Update(songClock, clockContainer.Seek, gameplay.HasCompleted);
+    }
+
+    private void resetAfterRetry(double target)
+    {
+        // Discard the abandoned take before recording the replacement inputs.
+        recordedScore?.Replay.Frames.RemoveAll(frame => frame.Time >= target);
+        StopMotion?.Rewind(target);
+        var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
+        bindings.Autoplay?.Rewind(target);
     }
 
     protected override void UpdateAfterChildren()
     {
         base.UpdateAfterChildren();
+        if (adaptive is { Pending: true }) return;
         if (!menusStyled)
             menusStyled = this.FindClosestParent<Player>() is not { } player || PianoGameplayMenu.Apply(player);
         if (!checkedSoloActivity) updateSoloActivity();
@@ -152,10 +195,12 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         recordedScore = null;
         if (PianoPrivacy.Current is not { } grant || grant.Session != sharingAtStart?.Session
             || api?.IsLoggedIn != true || api.LocalUser.Value.Id <= 1 || score.ScoreInfo.User.Id != api.LocalUser.Value.Id
-            || gameplay.Mods.Any(m => m is ModAutoplay or PianoModTraining) || score.Replay.Frames.Count == 0)
+            || gameplay.Mods.Any(m => m is ModAutoplay) || score.Replay.Frames.Count == 0)
             return;
 
         var playable = (PianoBeatmap)Beatmap;
+        // A one-sided chart can be entirely automatic even without full Autoplay.
+        if (playable.AutoplayLanes is { } auto && playable.HitObjects.All(n => auto[n.Column])) return;
         var map = workingBeatmap.Value;
         bool native = map.BeatmapInfo.Ruleset.ShortName == "piano";
         if (!native && !PianoOnline.IsEligibleConversion(map.BeatmapInfo)) return;
@@ -193,8 +238,23 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     {
         var bindings = (ProfileBindings)((PianoInputManager)KeyBindingInputManager).KeyBindingContainer;
         var map = (PianoBeatmap)Beatmap;
-        var keyboard = map.CreateKeyboard(() => bindings.MidiVelocity);
+        keyboard = map.CreateKeyboard(() => bindings.MidiVelocity);
         var playfield = new PianoPlayfield(Beatmap.Stages, keyboard);
+        if (Mods.Any(m => m is PianoModHandGuide))
+        {
+            guide = new PianoHandGuide(map, Mods.OfType<PianoModHandGuide>());
+            if (Mods.OfType<PianoModAdaptiveLearning>().FirstOrDefault() is { } learning)
+            {
+                adaptive = new PianoAdaptivePlayback(map, learning);
+                bindings.Adaptive = adaptive;
+                NewResult += result =>
+                {
+                    if (guide.Enabled && !HasReplayLoaded.Value && result.HitObject is Note note)
+                        adaptive.Judge(note, result.Type, FrameStableClock.CurrentTime);
+                };
+            }
+            playfield.AddGuide(new PianoHandOverlay(guide, map, playfield.Stages[0], adaptive));
+        }
         if (map.Backing.Length > 0)
         {
             var pitches = map.SamplePitches;
@@ -209,7 +269,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         if (map.AutoplayLanes is { } lanes)
         {
             foreach (var column in playfield.Stages[0].Columns)
-                if (lanes[column.Index]) column.Colour = Colour4.FromHex("AAAAAA");
+                if (lanes[column.Index]) column.Colour = PianoSkin.AutomaticTint;
 
             bindings.Autoplay = new PianoModSideAutoplay.Playback(map.HitObjects, lanes);
             bindings.HasReplay = HasReplayLoaded;
@@ -220,6 +280,7 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     private partial class PianoPlayfield : ManiaPlayfield
     {
         private readonly bool stretchToHud;
+        public void AddGuide(PianoHandOverlay overlay) => AddInternal(overlay);
 
         public PianoPlayfield(List<StageDefinition> stages, MusicXmlKeyboard? keyboard)
             : base(stages)
@@ -302,13 +363,22 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         }
 
         public PianoModSideAutoplay.Playback? Autoplay { get; set; }
+        internal PianoAdaptivePlayback? Adaptive { get; set; }
+        private readonly HashSet<ManiaAction> automaticHeld = new();
+
+        internal void ReleaseAutomaticKeys()
+        {
+            foreach (var key in automaticHeld)
+                base.PropagateReleased(KeyBindingInputQueue, GetContainingInputManager().CurrentState, key);
+            automaticHeld.Clear();
+        }
         public IBindable<bool>? HasReplay { get; set; }
 
         // Dispatch through Mania on its frame-stable clock. Replays already contain both hands.
         protected override void Update()
         {
             base.Update();
-            if (Autoplay != null) PlayUntil(Time.Current, GetContainingInputManager().CurrentState);
+            if (Autoplay != null && Adaptive?.Pending != true) PlayUntil(Time.Current, GetContainingInputManager().CurrentState);
         }
 
         internal void PlayUntil(double time, InputState state)
@@ -316,8 +386,16 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
             if (Autoplay == null || HasReplay?.Value == true) return;
             foreach (var e in Autoplay.TakeUntil(time))
             {
-                if (e.Down) base.PropagatePressed(KeyBindingInputQueue, state, e.Key, 0, false, false);
-                else base.PropagateReleased(KeyBindingInputQueue, state, e.Key);
+                if (e.Down)
+                {
+                    automaticHeld.Add(e.Key);
+                    base.PropagatePressed(KeyBindingInputQueue, state, e.Key, 0, false, false);
+                }
+                else
+                {
+                    automaticHeld.Remove(e.Key);
+                    base.PropagateReleased(KeyBindingInputQueue, state, e.Key);
+                }
             }
         }
 
@@ -325,8 +403,11 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         private bool automated(ManiaAction key) => HasReplay?.Value != true && Autoplay?.Owns(key) == true;
 
         protected override Drawable? PropagatePressed(IEnumerable<Drawable> drawables, InputState state, ManiaAction pressed,
-                                                      float scrollAmount, bool isPrecise, bool repeat) =>
-            automated(pressed) ? null : base.PropagatePressed(drawables, state, pressed, scrollAmount, isPrecise, repeat);
+                                                      float scrollAmount, bool isPrecise, bool repeat)
+        {
+            if (automated(pressed) || Adaptive?.ReferenceTime != null) return null;
+            return base.PropagatePressed(drawables, state, pressed, scrollAmount, isPrecise, repeat);
+        }
 
         protected override void PropagateReleased(IEnumerable<Drawable> drawables, InputState state, ManiaAction released)
         {

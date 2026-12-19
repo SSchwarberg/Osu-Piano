@@ -12,6 +12,34 @@ namespace osu.Game.Rulesets.Mania.Tests;
 public class MusicXmlImportTest
 {
     [Test]
+    public void TenutoPreservesWrittenDurationAndRoomForRepeatedKeys()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "score.musicxml"), """
+                <score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+                <part id="P1"><measure><attributes><divisions>4</divisions></attributes><sound tempo="120"/>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration>
+                <notations><articulations><tenuto/></articulations></notations></note>
+                <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>
+                <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration>
+                <notations><articulations><tenuto/></articulations></notations></note>
+                </measure></part></score-partwise>
+                """);
+            using var song = PianoSong.Prepare(root.FullName);
+            var events = File.ReadAllLines(Directory.GetFiles(song.Directory, "*.osu").Single()).TakeLast(3).ToArray();
+            Assert.That(events[0], Does.Contain(",0,128,0,435:"));
+            Assert.That(events[1], Does.EndWith(",500,1,0"));
+            Assert.That(events[2], Does.Contain(",1000,128,0,1500:"));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Test]
     public void AccompanimentSurvivesConversionWithoutAddingJudgements()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -47,8 +75,10 @@ public class MusicXmlImportTest
     }
 
     [Test]
-    public void OnlyFirstGamePackReplacesGamingLegends()
+    public void OnlyFirstBeginnerPacksReplaceTheirPreviousTitles()
     {
+        Assert.That(MusicXmlEdition.PreviousPackTitle("25K Beginner Classics #1"), Is.EqualTo("25K Beginner Classics"));
+        Assert.That(MusicXmlEdition.PreviousPackTitle("25K Beginner Classics #2"), Is.Null);
         Assert.That(MusicXmlEdition.PreviousPackTitle("25K Beginner Game Songs #1"), Is.EqualTo("25K Beginner Gaming Legends"));
         Assert.That(MusicXmlEdition.PreviousPackTitle("25K Beginner Game Songs #2"), Is.Null);
     }

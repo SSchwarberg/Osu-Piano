@@ -5,13 +5,17 @@ import math
 
 
 CONVERSION_MULTIPLIER = 0.75
+TRAINING_MODS = frozenset(("SM", "APL", "APR", "AL"))
+TRAINING_FACTOR = 0.25
+TRAINING_PLAY = "coalesce(json_extract(s.summary,'$.training'),0)"
 
 # One winning play per player. PP only breaks a tie in both score and accuracy.
 BEST_SCORE_ORDER = "total DESC, accuracy DESC, pp DESC, id"
+# Training scores compete on the map board but never replace a normal play for PP.
 # Renamed native charts share a PP slot. An unranked copy cannot displace a ranked play.
 CHART_POSITION = f"""row_number() OVER (
     PARTITION BY s.player COLLATE NOCASE, coalesce(c.identity,s.map)
-    ORDER BY coalesce(c.native_ranked OR c.ranked,0) DESC, {BEST_SCORE_ORDER})"""
+    ORDER BY coalesce(c.native_ranked OR c.ranked,0) DESC, {TRAINING_PLAY}, {BEST_SCORE_ORDER})"""
 
 
 def mania_mod_multiplier(mods):
@@ -21,7 +25,7 @@ def mania_mod_multiplier(mods):
         settings = mod.get("settings", {})
         if not isinstance(settings, dict):
             return 0.0
-        if acronym in ("HR", "NR"):
+        if acronym in TRAINING_MODS or acronym in ("HR", "NR"):
             return 0.0
         if acronym in ("DT", "HT"):
             default = 1.5 if acronym == "DT" else 0.75
@@ -98,7 +102,7 @@ GRADE_SQL = """CASE WHEN accuracy=1 OR (accuracy>=0.95 AND NOT EXISTS (
 
 GRADED_PLAYS = f"""SELECT s.id, s.map, coalesce(c.identity,s.map) AS chart, (c.native_ranked=1 OR c.ranked=1) AS ranked, s.pp, s.total, s.accuracy,
                        json_extract(summary,'$.date') AS date, json_extract(summary,'$.modsJson') AS mods,
-                       {GRADE_SQL} AS grade
+                       {TRAINING_PLAY} AS training, {GRADE_SQL} AS grade
                 FROM scores s LEFT JOIN chart_pp c USING(map) WHERE player=? COLLATE NOCASE"""
 
 

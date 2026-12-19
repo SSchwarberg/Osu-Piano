@@ -27,7 +27,7 @@ import piano_releases as releases
 import piano_moderation as moderation
 from piano_web import Monitor, WINDOWS, authorised, change_admin_password, category, standings
 from piano_live import LiveSessions
-from piano_pp import (BEST_SCORE_ORDER, CHART_POSITION, CONVERSION_MULTIPLIER, GRADED_PLAYS,
+from piano_pp import (BEST_SCORE_ORDER, CHART_POSITION, CONVERSION_MULTIPLIER, GRADED_PLAYS, TRAINING_FACTOR, TRAINING_MODS,
                       award_medals, award_ranked_chart_medals, describe_chart, key_factor, mania_mod_multiplier)
 
 # Existing deployments can supply a local report provider.
@@ -41,6 +41,7 @@ else:
 LIMIT = 16 * 1024 * 1024
 PUBLIC_PAGES = {"/", "/rankings", "/maps", "/releases"}
 MAP = r"[0-9a-fA-F]{64}"
+SCORE_MODS = TRAINING_MODS | {"HPP", "HMG", "NF", "HT", "DT", "EZ", "HR", "PF", "FI", "HD", "NR", "SD"}
 
 
 def require(condition):
@@ -59,14 +60,25 @@ def validate(score):
     require(re.fullmatch(MAP, score["map"]))
     require(isinstance(score["player"], str) and 0 < len(score["player"].strip()) <= 128)
     datetime.fromisoformat(score["date"].replace("Z", "+00:00"))
-    number(score["total"], 0, 2**63 - 1, (int,))
+    total = number(score["total"], 0, 2**63 - 1, (int,))
     number(score["combo"], 0, 2**31 - 1, (int,))
     number(score["accuracy"], 0, 1)
     require(type(score.get("spaceRepeats", False)) is bool)
     stars = number(score["stars"], 0, 10000)
     mods = json.loads(score["modsJson"] or "[]")
-    require(isinstance(mods, list) and all(isinstance(m, dict) and m.get("acronym") in ("NF", "HT", "DT", "EZ", "HR", "PF", "FI", "HD", "NR", "SD") for m in mods))
-    require(len({m["acronym"] for m in mods}) == len(mods) and all(isinstance(m.get("settings", {}), dict) for m in mods))
+    require(isinstance(mods, list) and all(isinstance(m, dict) and m.get("acronym") in SCORE_MODS for m in mods))
+    acronyms = {m["acronym"] for m in mods}
+    require(len(acronyms) == len(mods) and all(isinstance(m.get("settings", {}), dict) for m in mods))
+    require(not {"APL", "APR"} <= acronyms)
+    training = acronyms & TRAINING_MODS
+    if training:
+        # New clients already apply all multipliers. Bound the total independently,
+        # preserving any further reductions (e.g. No Fail). Without the baseline
+        # treat the submitted total as pre-training and apply the penalty here.
+        raw = number(score.get("unmodifiedTotal", score["total"]), 0, 1_000_000, (int,))
+        total = min(total, round(raw * TRAINING_FACTOR ** len(training)))
+    else:
+        require("unmodifiedTotal" not in score)
     counts = score["hits"]
     require(isinstance(counts, list) and len(counts) == 6)
     for count in counts:
@@ -85,7 +97,7 @@ def validate(score):
     accuracy = sum(c * w for c, w in zip(counts, (320, 300, 200, 100, 50, 0))) / (320 * hits)
     # Same star curve, judgement weights and length bonus as ManiaPerformanceCalculator.
     pp = 8 * max(stars - .15, .05)**2.2 * max(0, 5 * accuracy - 4) * (1 + .1 * min(1, hits / 1500))
-    return pp * mania_mod_multiplier(mods)
+    return pp * mania_mod_multiplier(mods), total
 
 
 def validate_replay(score):
@@ -132,7 +144,10 @@ def play_time_ms(score):
 
 
 def summary(score):
-    return json.dumps({key: score[key] for key in ("date", "combo", "hits", "modsJson")})
+    fields = {key: score[key] for key in ("date", "combo", "hits", "modsJson")}
+    if any(mod["acronym"] in TRAINING_MODS for mod in json.loads(score["modsJson"] or "[]")):
+        fields["training"] = True
+    return json.dumps(fields)
 
 
 def account_owner(db, user_id, name):
@@ -218,7 +233,7 @@ def profile_stats(db, player):
 
     recent = score_list("SELECT * FROM plays", "julianday(date) DESC,id")
     best = score_list(f"""SELECT * FROM (
-        SELECT *, row_number() OVER (PARTITION BY chart ORDER BY coalesce(ranked,0) DESC, {BEST_SCORE_ORDER}) AS choice
+        SELECT *, row_number() OVER (PARTITION BY chart ORDER BY coalesce(ranked,0) DESC, training, {BEST_SCORE_ORDER}) AS choice
         FROM plays) WHERE choice=1 AND pp>0""", "pp DESC,total DESC,id")
     monthly = db.execute("""SELECT strftime('%Y-%m-01',json_extract(summary,'$.date')) AS month,count(*)
                             FROM scores WHERE player=? COLLATE NOCASE GROUP BY month ORDER BY month""", (player,))
@@ -944,7 +959,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {})
             attachment = score.pop("replay", None)
             compact = "keyCount" in score
-            base_pp = validate(score)
+            base_pp, validated_total = validate(score)
             if attachment is not None:
                 require(compact and "replayKey" in score and isinstance(attachment, dict))
                 flags = {"middleKeyOnRight", "preferWhiteKeys", "spaceRepeats"}
@@ -986,6 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
             # Bind the optional second POST to the exact summary and its private random nonce.
             # Only the fingerprint persists. Never include the nonce in public replay data.
             signature = moderation.fingerprint([user_id, score]) if compact else None
+            score["total"] = validated_total
             existing = db.execute("SELECT replay,fingerprint FROM scores WHERE id=?", (score["id"],)).fetchone()
             if compact and existing:
                 if existing[1] != signature:
@@ -1109,7 +1125,11 @@ class Handler(BaseHTTPRequestHandler):
                 if query.get("details") == ["1"]:
                     missing = policy in ("unseen", "loved", "ranked", "native") and not db.execute(
                         "SELECT 1 FROM charts WHERE map=?", (match[1],)).fetchone()
-                    return self.reply(200, dict(policy=policy, needsChart=missing))
+                    details = dict(policy=policy, needsChart=missing)
+                    if query.get("training") == ["1"]:
+                        details["trainingScores"] = True
+                        details["rankedGuides"] = True
+                    return self.reply(200, details)
                 return self.reply(200, policy)
         if url.path == "/v1/osu-piano-intro.mp4":
             return self.gameplay_preview()

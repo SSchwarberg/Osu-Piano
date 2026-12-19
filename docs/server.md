@@ -33,9 +33,11 @@ OSU_PIANO_SERVER_URL=http://127.0.0.1:42780/v1/ dotnet run --project lazer/osu.D
 
 Restart the client without the override to return to the default service. Pending scores are separate for each server and account.
 
-The [rankings page](http://127.0.0.1:42780/rankings) lists 50 players per page. Combine country and key-count filters and share the resulting URL. Within a selection, each ranked chart contributes the PP of the player's highest score. Accuracy breaks score ties, followed by PP. The [native map catalog](http://127.0.0.1:42780/maps) supports title, artist, rank status and star filters.
+The [rankings page](http://127.0.0.1:42780/rankings) lists 50 players per page. Combine country and key-count filters and share the resulting URL. Within a selection, each ranked chart contributes the PP of the player's highest score without a training penalty. Accuracy breaks score ties, followed by PP. The [native map catalog](http://127.0.0.1:42780/maps) supports title, artist, rank status and star filters.
 
 ## Privacy and upgrades
+
+The updated server advertises training uploads with `trainingScores: true` and full scoring for Hand Position Preview (including legacy Hand Movement Guide scores) with `rankedGuides: true` when the client requests `?details=1&training=1`. Until then, the client retains eligible training summaries in the normal seven-day retry queue. Training summaries include the final score and the score before mods. The server caps the final score at 25% of the unmodified score per penalty mod (SM, AL, APL or APR) and sets base PP to zero for those plays. Update the server before distributing a new client so scores with visual guides can upload immediately.
 
 Deploy the server before distributing v1.0.4 clients. Keep the existing string response for older submission policy requests. With `?details=1`, the policy also indicates whether a chart is missing. New clients send a summary first. Only a summary offering a replay and reaching the top 50 can trigger a second upload. The server checks placement again on receipt.
 

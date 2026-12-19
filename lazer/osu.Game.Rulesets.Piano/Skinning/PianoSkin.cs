@@ -27,6 +27,7 @@ using osu.Game.Rulesets.Mania.UI;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.UI.Scrolling;
 using osu.Game.Skinning;
 using osuTK;
@@ -82,6 +83,9 @@ namespace osu.Game.Rulesets.Piano.Skinning
 
         public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
         {
+            if (lookup is BackingLookup backing)
+                return new BackingPiece(this, backing.Lane);
+
             if (lookup is GlobalSkinnableContainerLookup { Lookup: GlobalSkinnableContainers.MainHUDComponents } hud)
                 return hud.Ruleset == null ? new Container { RelativeSizeAxes = Axes.Both } : new PrismaHud(notes.Length, hasBacking);
 
@@ -108,10 +112,10 @@ namespace osu.Game.Rulesets.Piano.Skinning
                         ManiaSkinComponents.HitExplosion => new LegacyHitExplosion(),
                         ManiaSkinComponents.BarLine => new LegacyBarLine(),
                         ManiaSkinComponents.KeyArea => new LegacyKeyArea(),
-                        ManiaSkinComponents.Note => new LegacyNotePiece(),
-                        ManiaSkinComponents.HoldNoteHead => new LegacyHoldNoteHeadPiece(),
-                        ManiaSkinComponents.HoldNoteTail => new LegacyHoldNoteTailPiece(),
-                        ManiaSkinComponents.HoldNoteBody => new LegacyBodyPiece(),
+                        ManiaSkinComponents.Note => new OwnSkinNote(new LegacyNotePiece()),
+                        ManiaSkinComponents.HoldNoteHead => new OwnSkinNote(new LegacyHoldNoteHeadPiece()),
+                        ManiaSkinComponents.HoldNoteTail => new OwnSkinNote(new LegacyHoldNoteTailPiece()),
+                        ManiaSkinComponents.HoldNoteBody => new OwnSkinNote(new LegacyBodyPiece()),
                         _ => base.GetDrawableComponent(lookup)
                     };
                 }
@@ -205,6 +209,24 @@ namespace osu.Game.Rulesets.Piano.Skinning
                 _ => null
             };
             return name == null ? null : SkinUtils.As<T>(new Bindable<string>(name));
+        }
+
+        // Tint the parent so legacy animations and their miss transitions stay intact.
+        private partial class OwnSkinNote : Container
+        {
+            public OwnSkinNote(Drawable piece)
+            {
+                RelativeSizeAxes = piece.RelativeSizeAxes;
+                AutoSizeAxes = piece is LegacyBodyPiece ? Axes.None : Axes.Y;
+                Child = piece;
+            }
+
+            [BackgroundDependencyLoader(true)]
+            private void load(DrawableRuleset? ruleset, DrawableHitObject? drawable)
+            {
+                PianoHandOverlay.BindNoteColour(this, ruleset, drawable,
+                    slot => Colour = slot > 0 ? PianoHandOverlay.SlotColour(slot) : Colour4.White);
+            }
         }
 
         private partial class OwnSkinColumnBackground(PianoSkin skin) : LegacyColumnBackground
@@ -305,6 +327,45 @@ namespace osu.Game.Rulesets.Piano.Skinning
             text.Shadow = false;
             result.Add(text);
             return result;
+        }
+
+        internal readonly record struct BackingLookup(int Lane) : ISkinComponentLookup;
+        internal static readonly Colour4 AutomaticTint = Colour4.FromHex("AAAAAA");
+
+        // Match the glass and label of a played hold without creating a judged
+        // hit object or requiring a DrawableHoldNote for the accompaniment.
+        private partial class BackingPiece(PianoSkin skin, int lane) : CompositeDrawable
+        {
+            private Container? caption;
+            private readonly IBindable<ScrollingDirection> direction = new Bindable<ScrollingDirection>();
+
+            [BackgroundDependencyLoader]
+            private void load(IScrollingInfo scrolling, ReadableKeyCombinationProvider names)
+            {
+                RelativeSizeAxes = Axes.X;
+                Colour = AutomaticTint;
+                if (!skin.midiLayout)
+                {
+                    InternalChild = new StandardNoteShape(skin.profile.Layout, skin.usesBluePalette(lane), lane, ShapePart.Hold);
+                    return;
+                }
+                Masking = true;
+                CornerRadius = Math.Min(4, skin.widthFor(lane) / 3);
+                AddInternal(new NoteGlass(skin.accent(lane)));
+                AddInternal(caption = skin.noteCaption(lane, names));
+                caption.RelativeSizeAxes = Axes.X;
+                float whiteWidth = skin.widthFor(lane) / (skin.isBlackKey(lane) ? MidiKeyboardLayout.SharpWidthRatio : 1);
+                caption.Height = Math.Clamp(whiteWidth * 0.55f, 25, 36);
+                direction.BindTo(scrolling.Direction);
+                direction.BindValueChanged(e => caption.Anchor = caption.Origin =
+                    e.NewValue == ScrollingDirection.Down ? Anchor.BottomCentre : Anchor.TopCentre, true);
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+                if (caption != null) caption.Alpha = DrawHeight >= caption.Height * 0.75f ? 1 : 0;
+            }
         }
 
         private partial class PianoHoldBody(PianoSkin skin) : CompositeDrawable, IHoldNoteBody

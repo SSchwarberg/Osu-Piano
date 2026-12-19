@@ -103,7 +103,7 @@ public class PianoSideAutoplayTest
         score.ApplyResult(manual.Result);
         Assert.That(score.Accuracy.Value, Is.EqualTo(1));
         Assert.That(score.Combo.Value, Is.EqualTo(2));
-        Assert.That(score.TotalScore.Value, Is.EqualTo(500000));
+        Assert.That(score.TotalScore.Value, Is.EqualTo(250000));
     }
 
     [Test]
@@ -137,6 +137,24 @@ public class PianoSideAutoplayTest
     }
 
     [Test]
+    public void BackingDoesNotAddJudgementsOrAffectScore()
+    {
+        var map = new PianoBeatmap(PianoProfile.Default)
+        {
+            Backing = [new PianoBackingNote(48, 100, 800), new PianoBackingNote(56, 300, 900)]
+        };
+        var note = new Note { StartTime = 100, Column = 0 };
+        map.HitObjects.Add(note);
+        note.ApplyDefaults(map.ControlPointInfo, map.Difficulty);
+        using var score = new PianoRuleset().CreateScoreProcessor();
+        score.ApplyBeatmap(map);
+        score.ApplyResult(new JudgementResult(note, note.Judgement) { Type = HitResult.Perfect });
+        Assert.That(score.TotalScore.Value, Is.EqualTo(1000000));
+        Assert.That(score.Accuracy.Value, Is.EqualTo(1));
+        Assert.That(score.Combo.Value, Is.EqualTo(1));
+    }
+
+    [Test]
     public void ReplaySuppliesBothHandsWithoutExtraPresses()
     {
         using var listener = new Listener();
@@ -163,7 +181,7 @@ public class PianoSideAutoplayTest
     }
 
     [Test]
-    public void TrainingHalvesLiveAndMaximumScoreWithoutChangingAccuracy()
+    public void TrainingQuartersLiveAndMaximumScoreWithoutChangingAccuracy()
     {
         var piano = new PianoRuleset();
         var map = new PianoBeatmap(PianoProfile.Default);
@@ -171,16 +189,19 @@ public class PianoSideAutoplayTest
         map.HitObjects.Add(new Note { StartTime = 100, Column = 12 });
         foreach (var note in map.HitObjects) note.ApplyDefaults(map.ControlPointInfo, map.Difficulty);
         var mods = piano.GetModsFor(PianoModTraining.Category).ToArray();
-        Assert.That(mods.Select(m => m.Acronym), Is.EquivalentTo(new[] { "APL", "APR", "SM" }));
+        Assert.That(mods.Select(m => m.Acronym), Is.EquivalentTo(new[] { "APL", "APR", "SM", "HPP", "AL" }));
         Assert.That(ModUtils.CheckCompatibleSet([new PianoModAutoplayLeft(), new PianoModAutoplayRight()]), Is.False);
         foreach (var mod in mods)
         {
-            Assert.That(mod.Ranked, Is.False);
+            bool visual = mod is PianoModHandPositionPreview;
+            Assert.That(mod.Ranked, Is.EqualTo(visual));
             Assert.That(mod.UserPlayable && mod.HasImplementation, Is.True);
             Assert.That(ModUtils.CheckCompatibleSet([mod, new PianoModAutoplay()]), Is.False);
-            check([mod], 0.5);
-            if (mod is PianoModSideAutoplay) check([mod, new PianoModStopMotion()], 0.25);
+            check([mod], visual ? 1 : 0.25);
+            if (mod is PianoModSideAutoplay) check([mod, new PianoModStopMotion()], 0.0625);
         }
+        Assert.That(piano.CreateModFromAcronym("HMG")?.UserPlayable, Is.False);
+        check([new PianoModHandPositionPreview(), new PianoModAdaptiveLearning()], 0.25);
         check([], 1);
         check([new ManiaModNoRelease()], 0.9);
 

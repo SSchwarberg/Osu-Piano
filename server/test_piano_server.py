@@ -245,13 +245,70 @@ class ScoreServiceTest(unittest.TestCase):
         self.api("players", dict(player="Other", userId=18), {"X-Piano-User-Id": "17"})
         self.assertEqual(self.status, 403)
 
-    def test_practice_and_autoplay_never_enter_rankings(self):
-        for acronym in ("AT", "SM", "APL", "APR"):
-            for mods in ([{"acronym": acronym}], [{"acronym": "HD"}, {"acronym": acronym}]):
-                self.api("scores", dict(self.play, modsJson=json.dumps(mods)))
-                self.assertEqual(self.status, 400)
+    def test_full_autoplay_and_invalid_training_combinations_stay_local(self):
+        self.known_fixture_maps()
+        for mods in (["AT"], ["AT", "HPP"], ["APL", "APR"], ["SM", "SM"], ["UNKNOWN"]):
+            self.api("scores", dict(self.play, modsJson=json.dumps([dict(acronym=m) for m in mods])))
+            self.assertEqual(self.status, 400)
         self.assertEqual(self.api(f"maps/{self.play['map']}/scores"), [])
         self.assertEqual(self.api("rankings")["rows"], [])
+
+    def test_visual_guides_keep_full_score_and_pp(self):
+        score = dict(self.approve(self.native(25)), modsJson="[]")
+        route = f"maps/{score['map']}"
+        self.assertTrue(self.api(route + "/submission-policy?details=1&training=1")["rankedGuides"])
+        normal_pp = self.api("scores", score)["pp"]
+        self.assertGreater(normal_pp, 0)
+        for names in (["HPP"], ["HMG"], ["HMG", "HPP"]):
+            mods = json.dumps([dict(acronym=name) for name in names])
+            play = dict(score, id=str(uuid.uuid4()), total=800000, modsJson=mods, player="+".join(names))
+            self.assertAlmostEqual(self.api("scores", play)["pp"], normal_pp)
+            row, = self.api(route + "/scores?mods=" + ",".join(names))
+            self.assertEqual(row["total"], 800000)
+            self.assertAlmostEqual(row["pp"], normal_pp)
+        self.assertAlmostEqual(self.api("scores", dict(score, id=str(uuid.uuid4()),
+                               modsJson='[{"acronym":"HPP"},{"acronym":"NF"}]'))["pp"], normal_pp * .75)
+
+    def test_training_is_visible_with_reduced_score_and_zero_pp(self):
+        score = self.approve(self.native(25))
+        route = f"maps/{score['map']}/scores"
+        for acronym in ("SM", "APL", "APR", "AL"):
+            mods = json.dumps([dict(acronym="HD"), dict(acronym=acronym)])
+            play = dict(score, id=str(uuid.uuid4()), total=800000, modsJson=mods, player=acronym)
+            self.assertEqual(self.api("scores", play)["pp"], 0)
+            row, = self.api(route + "?mods=" + ",".join(sorted(["HD", acronym])))
+            self.assertEqual((row["total"], row["pp"], row["modsJson"]), (200000, 0, mods))
+            self.assertEqual(self.api("replays/" + play["id"])["total"], 200000)
+        self.assertEqual(len(self.api(route)), 4)
+        self.assertEqual(len(self.api("rankings")["rows"]), 4)
+        with closing(sqlite3.connect(self.server.database)) as db:
+            self.assertEqual(db.execute("SELECT max(base_pp),max(pp) FROM scores").fetchone(), (0, 0))
+
+    def test_training_summary_and_replay_are_penalised_once_without_displacing_pp(self):
+        score = self.approve(self.native(25))
+        normal_pp = self.api("scores", score)["pp"]
+        self.assertGreater(normal_pp, 0)
+        route = f"maps/{score['map']}"
+        self.assertTrue(self.api(route + "/submission-policy?details=1&training=1")["trainingScores"])
+        mods = json.dumps([dict(acronym="HPP"), dict(acronym="HMG"), dict(acronym="AL"), dict(acronym="APL")])
+        play = dict(score, id=str(uuid.uuid4()), modsJson=mods, keyCount=88, elapsedMs=0,
+                    replayKey=uuid.uuid4().hex, unmodifiedTotal=800000, total=50000)
+        replay = {k: play.pop(k) for k in ("frames", "pitches")}
+        self.assertEqual(self.api("scores", play), dict(pp=0, needsReplay=True))
+        self.api("scores", dict(play, total=50001, replay=replay))
+        self.assertEqual(self.status, 409)
+        self.assertEqual(self.api("scores", dict(play, replay=replay)), dict(pp=0, needsReplay=False))
+        row, = self.api(route + "/scores")
+        self.assertEqual((row["total"], row["pp"]), (50000, 0))
+        self.assertEqual(self.api("replays/" + play["id"])["total"], 50000)
+        stats = self.api("players/piano%20player/stats")
+        self.assertAlmostEqual(stats["pp"], normal_pp)
+        self.assertAlmostEqual(stats["bestPerformances"][0]["pp"], normal_pp)
+        self.assertAlmostEqual(self.api("rankings")["rows"][0][3], normal_pp)
+        self.assertEqual(self.api("rankings?scope=score")["rows"][0][10], 50000)
+        # Inflating the submitted total cannot bypass the ceiling for two training mods.
+        self.api("scores", dict(play, id=str(uuid.uuid4()), total=900000, unmodifiedTotal=1000000))
+        self.assertEqual(self.api(route + "/scores")[0]["total"], 62500)
 
     def test_mania_pp_mods_on_ranked_chart(self):
         score = self.approve(self.native(25))

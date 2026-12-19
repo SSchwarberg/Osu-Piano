@@ -45,8 +45,9 @@ internal sealed class PianoScoreMultiplierCalculator : ManiaScoreMultiplierCalcu
 {
     public PianoScoreMultiplierCalculator(ScoreMultiplierContext context) : base(context)
     {
-        Single<PianoModAutoplayLeft>(0.5);
-        Single<PianoModAutoplayRight>(0.5);
-        Single<PianoModStopMotion>(0.5);
+        Single<PianoModAutoplayLeft>(PianoModTraining.ScoreFactor);
+        Single<PianoModAutoplayRight>(PianoModTraining.ScoreFactor);
+        Single<PianoModStopMotion>(PianoModTraining.ScoreFactor);
+        Single<PianoModAdaptiveLearning>(PianoModTraining.ScoreFactor);
     }
 }

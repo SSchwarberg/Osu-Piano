@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -13,6 +15,8 @@ using osu.Framework.Platform;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.Containers;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD.JudgementCounter;
 using osu.Game.Skinning;
@@ -36,6 +40,7 @@ internal partial class PrismaHud : SkinProvidingContainer
     private const double sidebarIdleMilliseconds = 1200;
     private const double sidebarFadeMilliseconds = 300;
     private HUDOverlay? overlay;
+    private FillFlowContainer<ModIcon>? trainingIcons;
 
     [Resolved]
     private GameHost host { get; set; } = null!;
@@ -105,11 +110,16 @@ internal partial class PrismaHud : SkinProvidingContainer
         // The mod strip and replay cog are positioned by lazer outside the skin's drawable tree.
         overlay ??= this.FindClosestParent<HUDOverlay>();
         if (overlay != null)
+        {
             overlay.TopRightElements.X = right * PianoSidebar.Width * scale;
+            // Keep the native intro and replay strip. Take over when it fades during play.
+            if (trainingIcons != null)
+                trainingIcons.Alpha = (1 - overlay.ModDisplay.Alpha) * (1 - right);
+        }
     }
 
     [BackgroundDependencyLoader]
-    private void load(SkinManager skins)
+    private void load(SkinManager skins, IBindable<IReadOnlyList<Mod>> mods)
     {
         hudSkin = new HudSkin(skins);
         SetSources([hudSkin]);
@@ -214,10 +224,35 @@ internal partial class PrismaHud : SkinProvidingContainer
             });
         }
 
+        if (mods.Value.Any(m => m is PianoModTraining))
+        {
+            trainingIcons = CreateTrainingIcons(mods.Value);
+            Add(trainingIcons);
+        }
+
         // Keep the serialisable counters as direct children for lazer's HUD editor and layout lookup.
         pieces = Children.Select(d => (d, d.Anchor.HasFlag(Anchor.x0))).ToArray();
         Add(leftTab = new SidebarTab(true));
         Add(rightTab = new SidebarTab(false));
+    }
+
+    internal static FillFlowContainer<ModIcon> CreateTrainingIcons(IReadOnlyList<Mod> mods)
+    {
+        var icons = new FillFlowContainer<ModIcon>
+        {
+            Name = "Active training mods",
+            Anchor = Anchor.BottomRight, Origin = Anchor.BottomRight,
+            Position = new Vector2(-12, -24),
+            Width = PianoSidebar.Width - 24, AutoSizeAxes = Axes.Y,
+            Direction = FillDirection.Full, Spacing = new Vector2(0, -4), Alpha = 0
+        };
+        foreach (var mod in mods.AsOrdered().OfType<PianoModTraining>())
+            icons.Add(new ModIcon(mod, showExtendedInformation: false)
+            {
+                Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
+                Scale = new Vector2(0.5f)
+            });
+        return icons;
     }
 
     private partial class SidebarTab : OsuClickableContainer
