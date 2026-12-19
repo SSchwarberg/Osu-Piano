@@ -490,8 +490,9 @@ function publicOverview() {
     let downloadChecked = false;
     function navigate(event) {
         const pedal = location.hash === "#guide-pedal" ? byId("guide-pedal") : null;
+        const preview = location.hash === "#hand-preview" ? handVideo.closest(".hand-preview") : null;
         const step = pedal?.closest("[data-step]") || steps.find(panel => panel.dataset.step === location.hash) || steps[0];
-        const current = pages.find(link => link.hash === location.hash)
+        const current = pages.find(link => link.hash === (preview ? "#features" : location.hash))
             || (step !== steps[0] ? pages.find(link => link.hash === "#guide") : pages[0]);
         for (const link of pages) {
             byId(link.hash.slice(1)).hidden = link !== current;
@@ -516,11 +517,12 @@ function publicOverview() {
         if (event) {
             const heading = current.hash === "#guide"
                 ? pedal || step.querySelector("h2")
-                : byId(current.hash.slice(1)).querySelector("h1");
+                : preview || byId(current.hash.slice(1)).querySelector("h1");
             heading.tabIndex = -1;
             heading.focus({preventScroll:true});
         }
-        if (pedal) pedal.scrollIntoView();
+        if (preview) preview.scrollIntoView();
+        else if (pedal) pedal.scrollIntoView();
         else window.scrollTo(0, 0);
     }
     window.addEventListener("hashchange", navigate);

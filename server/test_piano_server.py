@@ -374,6 +374,14 @@ class ScoreServiceTest(unittest.TestCase):
     def test_hand_preview_and_setup_on_overview(self):
         page = self.api("/", binary=True).decode()
         features = page.split('id="features"', 1)[1].split("</section>", 1)[0]
+        headings = ("Find a song", "Play at your pace", "See where you stand", "Hand Position Preview",
+                    "Practice a passage", "Play with sustain", "Keep piano up to date")
+        positions = [features.index(f"<h2>{heading}</h2>") for heading in headings]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("Turkish+March", features)
+        self.assertNotIn("hand-caption", features)
+        self.assertNotIn("<figcaption", features)
+        self.assertIn('href="#hand-preview"', page)
         for value in ("Hand Position Preview", "/v1/turkish-march.mp4", "/v1/turkish-march.webp",
                       "Adaptive Learning", "Auto-Play Left", "Pedal Guide", "Pedal Challenge"):
             self.assertIn(value, features)

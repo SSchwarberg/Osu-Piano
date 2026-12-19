@@ -34,42 +34,6 @@
   </section>
   <section class="spread" id="features" aria-labelledby="feature-title">
     <h1 id="feature-title">Features</h1>
-    <div class="feature-story hand-preview">
-      <figure>
-        <div class="hand-player">
-          <video id="hand-preview" playsinline preload="none" width="1280" height="720"
-            aria-label="Turkish March with Hand Position Preview" aria-describedby="hand-caption hand-instructions"
-            data-poster="/v1/turkish-march.webp" data-src="/v1/turkish-march.mp4"></video>
-          <button type="button" aria-label="Play Turkish March" aria-controls="hand-preview"><span aria-hidden="true">▶</span></button>
-        </div>
-        <figcaption id="hand-caption">Turkish March · 25 keys · 15 seconds</figcaption>
-      </figure>
-      <div>
-        <h2>Hand Position Preview</h2>
-        <p id="hand-instructions">Match falling notes to the finger markers by color. Markers brighten as notes approach. Follow the double arrows to shift your hand.</p>
-        <p>Count from left to right on each hand. <strong>L1</strong> is your left little finger. <strong>R1</strong> is your right thumb.</p>
-        <p>Enable it in <strong>Mods → Training</strong>. Your score and PP stay the same.</p>
-        <a href="/maps?search=Turkish+March">Find Turkish March →</a>
-      </div>
-    </div>
-    <div class="feature-story practice">
-      <div>
-        <h2>Practice a passage</h2>
-        <p><strong>Auto-Play Left</strong> plays the left hand while you practice the right. Switch to <strong>Auto-Play Right</strong> to swap hands.</p>
-        <p><strong>Stop Motion</strong> waits for you at each note or chord.</p>
-        <p><strong>Adaptive Learning</strong> rewinds after a miss, restores your score and gives you two seconds to get ready.</p>
-        <details><summary>How practice affects scores</summary>
-          <p>Each of these three aids multiplies your score by 0.25. Plays can appear on the global leaderboard and earn 0 PP.</p>
-        </details>
-      </div>
-      <div>
-        <h2>Play with sustain</h2>
-        <p><strong>Free play</strong> lets you decide when notes ring on. Use a MIDI sustain pedal or hold <strong>Space</strong>.</p>
-        <p><strong>Pedal Guide</strong> suggests where to connect notes. Press at <strong class="pedal-down">↓ Pedal</strong> and release at <strong class="pedal-up">↑ Lift</strong> as each line reaches the keys.</p>
-        <p>Only <strong>Pedal Challenge</strong> scores your timing. Missed cues can cost up to 10% of your score.</p>
-        <a href="#guide-pedal">Set up your pedal →</a>
-      </div>
-    </div>
     <div class="feature-story">
       <div><h2>Find a song</h2>
         <p><strong>Automatic conversions.</strong> Pick an osu!standard beatmap you already own. Piano automatically turns it into notes for your keyboard.</p>
@@ -83,13 +47,52 @@
       </div>
       <img src="/v1/feature-song-select.webp" alt="The in-game song list beside a piano map’s leaderboard" width="1080" height="608" loading="lazy">
     </div>
-    <div class="feature-story standings-story">
+    <div class="feature-story pace">
+      <div><h2>Play at your pace</h2>
+        <p><strong>Familiar mods.</strong> Choose No Fail to keep the music going through missed notes, or try Double Time for a faster run.</p>
+        <p><strong>Stop Motion.</strong> Take your time finding a chord. The song waits for the right keys before moving on.</p>
+      </div>
+      <img src="/v1/piano-preview.webp" alt="Falling piano notes above their matching keys during a song" width="1280" height="720" loading="lazy">
+    </div>
+    <div class="feature-story">
       <div><h2>See where you stand</h2>
         <p><strong>Song leaderboards.</strong> Compare scores with friends, filter by <strong>Selected Mods</strong> and watch shared replays.</p>
         <p><strong>Player rankings.</strong> See your worldwide and country ranks in-game. Open your piano profile to track accuracy, performance points and best combo.</p>
         <a href="/rankings">Explore player rankings →</a>
       </div>
       <img src="/v1/feature-rankings.webp" alt="The piano rankings screen showing players and their performance points" width="1060" height="416" loading="lazy">
+    </div>
+    <div class="feature-story hand-preview">
+      <div class="hand-player">
+        <video id="hand-preview" playsinline preload="none" width="1280" height="720"
+          aria-label="Turkish March with Hand Position Preview" aria-describedby="hand-instructions"
+          data-poster="/v1/turkish-march.webp" data-src="/v1/turkish-march.mp4"></video>
+        <button type="button" aria-label="Play Turkish March" aria-controls="hand-preview"><span aria-hidden="true">▶</span></button>
+      </div>
+      <div>
+        <h2>Hand Position Preview</h2>
+        <p id="hand-instructions">Match falling notes to the finger markers by color. Markers brighten as notes approach. Follow the double arrows to shift your hand.</p>
+        <p>Count from left to right on each hand. <strong>L1</strong> is your left little finger. <strong>R1</strong> is your right thumb.</p>
+        <p>Enable it in <strong>Mods → Training</strong>. Your score and PP stay the same.</p>
+      </div>
+    </div>
+    <div class="feature-story practice">
+      <div>
+        <h2>Practice a passage</h2>
+        <p><strong>Auto-Play Left</strong> plays the left hand while you practice the right. Switch to <strong>Auto-Play Right</strong> to swap hands.</p>
+        <p>Add <strong>Stop Motion</strong> to wait for just the notes you play.</p>
+        <p><strong>Adaptive Learning</strong> rewinds after a miss, restores your score and gives you two seconds to get ready.</p>
+        <details><summary>How practice affects scores</summary>
+          <p>Each active practice mod listed here multiplies your score by 0.25. Plays can appear on the global leaderboard and earn 0 PP.</p>
+        </details>
+      </div>
+      <div>
+        <h2>Play with sustain</h2>
+        <p><strong>Free play</strong> lets you decide when notes ring on. Use a MIDI sustain pedal or hold <strong>Space</strong>.</p>
+        <p><strong>Pedal Guide</strong> suggests where to connect notes. Press at <strong class="pedal-down">↓ Pedal</strong> and release at <strong class="pedal-up">↑ Lift</strong> as each line reaches the keys.</p>
+        <p>Only <strong>Pedal Challenge</strong> scores your timing. Missed cues can cost up to 10% of your score.</p>
+        <a href="#guide-pedal">Set up your pedal →</a>
+      </div>
     </div>
     <aside class="update-note"><h2>Keep piano up to date</h2><p>Under <strong>Online &amp; updates</strong>, select <strong>Check for updates</strong>, then <strong>View release</strong>. Download the DLL from GitHub, close osu!(lazer) and replace the old DLL in your <code>rulesets</code> folder before restarting.</p></aside>
   </section>
@@ -149,7 +152,7 @@
   <section class="spread" id="patch-notes" aria-labelledby="notes-title">
     <h1 id="notes-title">Patch notes</h1>
     <ol class="journal">
-      <li><time datetime="2026-12-19"><b>19</b> Dec 2026</time><div><h2>Follow the fingers</h2><p>Watch the hand shifts in Turkish March and learn how to practice one hand, replay a passage or add sustain.</p><a href="#features">Watch the 15-second preview →</a></div></li>
+      <li><time datetime="2026-12-19"><b>19</b> Dec 2026</time><div><h2>Follow the fingers</h2><p>Watch the hand shifts in Turkish March and learn how to practice one hand, replay a passage or add sustain.</p><a href="#hand-preview">Watch the 15-second preview →</a></div></li>
       <li><time datetime="2026-12-15"><b>15</b> Dec 2026</time><div><h2>First public release</h2><p>osu!piano v1.0.3 is available for desktop osu!(lazer). Start with your computer keyboard or connect a MIDI piano.</p><a href="https://github.com/SSchwarberg/Osu-Piano/releases/tag/v1.0.3">Read the release notes ↗</a></div></li>
       <li><time datetime="2026-12-03"><b>03</b> Dec 2026</time><div><h2>Find a map that fits</h2><p>Search by title or artist, filter by difficulty or ranked status, and see every difficulty in a set before downloading.</p><a href="/maps">Explore native maps ↗</a></div></li>
       <li><time datetime="2026-11-30"><b>30</b> Nov 2026</time><div><h2>Three keyboards on film</h2><p>See how three pieces feel on 25, 49 and 88 keys in the new gameplay preview.</p><a href="#overview">Watch the film →</a></div></li>
