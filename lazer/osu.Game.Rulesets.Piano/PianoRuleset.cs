@@ -106,7 +106,7 @@ public sealed class PianoRuleset : Ruleset
         ModType.DifficultyIncrease => [new ManiaModHardRock(), new MultiMod(new ManiaModSuddenDeath(), new ManiaModPerfect()),
             new ManiaModDoubleTime(), new MultiMod(new ManiaModFadeIn(), new ManiaModHidden()), new PianoModPedalChallenge()],
         PianoModTraining.Category => [new PianoModStopMotion(), new PianoModAutoplayLeft(), new PianoModAutoplayRight(),
-                                      new PianoModHandPositionPreview(), new PianoModAdaptiveLearning()],
+                                      new PianoModHandPositionPreview(), new PianoModRewind()],
         _ => []
     };
 }

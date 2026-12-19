@@ -14,7 +14,7 @@ internal sealed class PianoAdaptivePlayback
     private const double lead = 1000;
     private const double rewind_duration = 420;
     private const double pause_duration = 2000;
-    private readonly PianoModAdaptiveLearning mod;
+    private readonly PianoModRewind mod;
     private readonly bool[]? automatic;
     private readonly ManiaHitObject[] notes;
     private readonly List<(double PreviousEnd, double Next)> gaps = new();
@@ -30,7 +30,7 @@ internal sealed class PianoAdaptivePlayback
     internal int Countdown { get; private set; }
     internal PianoModStopMotion.Playback? Entry { get; private set; }
 
-    internal PianoAdaptivePlayback(PianoBeatmap map, PianoModAdaptiveLearning mod)
+    internal PianoAdaptivePlayback(PianoBeatmap map, PianoModRewind mod)
     {
         this.mod = mod;
         mod.Retrying = false;

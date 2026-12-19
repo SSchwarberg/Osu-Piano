@@ -25,7 +25,7 @@ public class PianoOnlineReplayTest
         var score = new Score { ScoreInfo = new ScoreInfo(map.BeatmapInfo, piano.RulesetInfo)
         {
             User = new APIUser { Username = "Piano" },
-            Mods = [new PianoModHandPositionPreview { ShowFingers = { Value = false }, LookAhead = { Value = 4 } }, new PianoModAdaptiveLearning(), new PianoModStopMotion()],
+            Mods = [new PianoModHandPositionPreview { ShowFingers = { Value = false }, LookAhead = { Value = 4 } }, new PianoModRewind(), new PianoModStopMotion()],
             TotalScore = 50000, TotalScoreWithoutMods = 800000
         }};
         score.ScoreInfo.Statistics[HitResult.Perfect] = 1;
@@ -38,6 +38,7 @@ public class PianoOnlineReplayTest
         var replay = payload.CreateScore(map.BeatmapInfo, piano.RulesetInfo, 0);
         Assert.That(replay.ScoreInfo.Mods.OfType<PianoModHandPositionPreview>().Single().ShowFingers.Value, Is.False);
         Assert.That(replay.ScoreInfo.Mods.OfType<PianoModHandPositionPreview>().Single().LookAhead.Value, Is.EqualTo(4));
+        Assert.That(replay.ScoreInfo.Mods.OfType<PianoModRewind>().Single().Acronym, Is.EqualTo("RW"));
         Assert.That(replay.ScoreInfo.PP, Is.Zero);
         score.ScoreInfo.Mods = [new PianoModHandPositionPreview()];
         Assert.That(PianoSubmission.Capture(score, map.Profile.Notes).UnmodifiedTotal, Is.Null);

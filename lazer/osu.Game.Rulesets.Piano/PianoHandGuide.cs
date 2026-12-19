@@ -9,15 +9,18 @@ namespace osu.Game.Rulesets.Piano;
 internal sealed class PianoHandGuide
 {
     private sealed record Step(double Time, int[] Lanes, int[] Inner, int[] Attacks, double LeftUntil, double RightUntil);
-    private sealed record Position(double Time, double Last, int[] Lanes, int Direction, int Target);
+    private sealed record Position(double Time, double Last, int[] Lanes, int Shift, int Target);
     private readonly record struct Cue(double Time, double EndTime, int Lane, int Slot);
-    internal readonly record struct Mark(int Slot, float Light);
-    internal readonly record struct Movement(int Lane, int Direction, double Start, double Arrival);
+    internal readonly record struct Mark(int Slot, float Light, double Arrival);
+    internal readonly record struct Movement(int Lane, int Shift, double Start, double Arrival)
+    {
+        internal int Direction => Math.Sign(Shift);
+    }
     internal readonly Movement?[] Movements = new Movement?[2];
     private readonly Cue[]?[] cues;
     private readonly Dictionary<(int Lane, double Time), int> slots = new();
     private readonly Dictionary<(int Lane, double Time), int> tails = new();
-    private readonly Step[] steps;
+    private readonly double[][] attacks;
     private readonly bool[] black;
     private readonly Position[][] hands;
     internal readonly bool[] Left;
@@ -41,7 +44,7 @@ internal sealed class PianoHandGuide
         var anchors = fingerAnchors(map.Profile, manual);
         int anchor(ManiaHitObject note) => anchors.GetValueOrDefault(note, note.Column);
         double leftUntil = double.NegativeInfinity, rightUntil = double.NegativeInfinity;
-        steps = manual.GroupBy(n => n.StartTime).Select(g =>
+        var steps = manual.GroupBy(n => n.StartTime).Select(g =>
         {
             foreach (var note in g)
             {
@@ -52,7 +55,10 @@ internal sealed class PianoHandGuide
             return new Step(g.Key, g.Select(anchor).Distinct().ToArray(), g.Where(n => black[n.Column]).Select(anchor).ToArray(),
                 g.Select(n => n.Column).ToArray(), leftUntil, rightUntil);
         }).ToArray();
-        hands = [positions(map.Profile, lanes[..split], true), positions(map.Profile, lanes[split..], false)];
+        var leftSteps = steps.Where(s => s.Attacks.Any(l => Left[l])).ToArray();
+        var rightSteps = steps.Where(s => s.Attacks.Any(l => !Left[l])).ToArray();
+        attacks = [leftSteps.Select(s => s.Time).ToArray(), rightSteps.Select(s => s.Time).ToArray()];
+        hands = [positions(map.Profile, lanes[..split], true, leftSteps), positions(map.Profile, lanes[split..], false, rightSteps)];
         // A short custom keyboard or an overlapping chord can already have
         // a dedicated slot for this black key. Never point two badges at it.
         int cueLane(ManiaHitObject note)
@@ -123,7 +129,7 @@ internal sealed class PianoHandGuide
         return result;
     }
 
-    private Position[] positions(PianoProfile profile, int[] available, bool left)
+    private Position[] positions(PianoProfile profile, int[] available, bool left, Step[] steps)
     {
         bool piano = profile.Layout == PianoLayout.Midi;
         int pitch(int lane) => piano ? profile.Keys[lane].Pitch : lane;
@@ -189,10 +195,19 @@ internal sealed class PianoHandGuide
         {
             int[] previous = result.Count == 0 ? [] : result[^1].Lanes;
             int[] row = shape!;
-            int direction = previous.Length == 0 ? 0 : Math.Sign(pitch(row[0]) + pitch(row[^1]) - pitch(previous[0]) - pitch(previous[^1]));
+            // Measure the hand's resting position, not the distance between
+            // attacks. Reaching for an accidental alone never moves the hand.
+            int shift = 0;
+            if (previous.Length > 0)
+            {
+                int from = pitch(previous[0]), to = pitch(row[0]);
+                shift = piano
+                    ? Math.Sign(to - from) * Enumerable.Range(Math.Min(from, to), Math.Abs(to - from)).Count(p => !MidiKeyboardLayout.IsSharp(p))
+                    : to - from;
+            }
             // Aim at the first note of the new shape, even if its outer finger is resting.
-            int target = first.Attacks.Where(l => Left[l] == left).MaxBy(l => direction * pitch(l));
-            result.Add(new Position(first.Time, last, row, direction, target));
+            int target = first.Attacks.Where(l => Left[l] == left).MaxBy(l => Math.Sign(shift) * pitch(l));
+            result.Add(new Position(first.Time, last, row, shift, target));
             keys.Clear();
             inner.Clear();
             shape = null;
@@ -300,8 +315,9 @@ internal sealed class PianoHandGuide
         Enabled ? (tail ? tails : slots).GetValueOrDefault((lane, startTime)) : 0;
 
     private const double approach_time = 1200;
+    internal const double SlideDuration = 130;
 
-    private void mark(int[] row, int index, double time)
+    private void mark(int[] row, int index, double time, double arrival)
     {
         int slot = slotFor(row, index);
         if (slot == 0) return;
@@ -311,7 +327,8 @@ internal sealed class PianoHandGuide
         if (cues[anchor] is { } notes)
         {
             int next = nextCue(notes, time);
-            if (next < notes.Length && notes[next].Slot == slot && notes[next].Time - time <= approach_time)
+            bool approaching = next < notes.Length && notes[next].Slot == slot && notes[next].Time - time <= approach_time;
+            if (approaching)
             {
                 lane = notes[next].Lane;
                 amount = 1 - (notes[next].Time - time) / approach_time;
@@ -322,7 +339,10 @@ internal sealed class PianoHandGuide
                 double sinceRelease = time - previous.EndTime;
                 // Keep the glow on a tapped black key briefly, unless the same
                 // finger already needs to move to its next note.
-                if (sinceRelease < 0 || (sinceRelease < 100 && lane == anchor && amount == 0))
+                // A legato change between a natural and its sharp needs the same
+                // lead as a hand shift. Only anticipate this hand's next attack.
+                bool moving = approaching && notes[next].Time == arrival && arrival - time <= SlideDuration;
+                if ((sinceRelease < 0 && !moving) || (sinceRelease < 100 && lane == anchor && amount == 0))
                     lane = previous.Lane;
                 if (lane == previous.Lane)
                     amount = Math.Max(amount, 1 - sinceRelease / 160);
@@ -335,7 +355,7 @@ internal sealed class PianoHandGuide
             amount = 0;
         }
         float t = (float)Math.Clamp(amount, 0, 1);
-        Marks[lane] = new Mark(slot, t * t * (3 - 2 * t));
+        Marks[lane] = new Mark(slot, t * t * (3 - 2 * t), arrival);
     }
 
     internal void UpdateMarks(double time)
@@ -347,19 +367,30 @@ internal sealed class PianoHandGuide
         {
             var hand = hands[side];
             if (hand.Length == 0) continue;
+            // Include the current attack. Stop Motion can stay on that exact
+            // timestamp until the player presses the key.
+            int next = Array.BinarySearch(attacks[side], time);
+            if (next < 0) next = ~next;
+            double arrival = next < attacks[side].Length ? attacks[side][next] : double.PositiveInfinity;
             int at = positionAt(hand, time);
             var current = hand[at];
             var upcoming = at + 1 < hand.Length ? hand[at + 1] : null;
             // Keep the cue visible through the slide, up to the actual attack.
-            if (upcoming != null && upcoming.Direction != 0 && time >= current.Time && upcoming.Time - time <= lookAhead)
-                Movements[side] = new Movement(upcoming.Target, upcoming.Direction, Math.Max(current.Time, upcoming.Time - lookAhead), upcoming.Time);
+            if (upcoming != null && upcoming.Shift != 0 && time >= current.Time && upcoming.Time - time <= lookAhead)
+                Movements[side] = new Movement(upcoming.Target, upcoming.Shift,
+                    Math.Max(current.Time, upcoming.Time - lookAhead), upcoming.Time);
 
-            if (upcoming != null && time > current.Last &&
-                (upcoming.Time - time <= (lookAhead > 0 ? Math.Min(approach_time, lookAhead) : approach_time) || (time > current.Last + 750 && upcoming.Time - time <= lookAhead)))
-                current = upcoming;
+            if (upcoming != null)
+            {
+                double remaining = upcoming.Time - time;
+                bool legato = upcoming.Time == arrival && remaining <= SlideDuration;
+                bool ready = time > current.Last && (remaining <= (lookAhead > 0 ? Math.Min(approach_time, lookAhead) : approach_time)
+                                                     || (time > current.Last + 750 && remaining <= lookAhead));
+                if (legato || ready) current = upcoming;
+            }
 
             for (int i = 0; i < current.Lanes.Length; i++)
-                mark(current.Lanes, i, time);
+                mark(current.Lanes, i, time, arrival);
         }
     }
 }

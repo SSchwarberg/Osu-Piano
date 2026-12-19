@@ -76,7 +76,7 @@ internal sealed class PianoScoreMultiplierCalculator : ManiaScoreMultiplierCalcu
         Single<PianoModAutoplayLeft>(PianoModTraining.ScoreFactor);
         Single<PianoModAutoplayRight>(PianoModTraining.ScoreFactor);
         Single<PianoModStopMotion>(PianoModTraining.ScoreFactor);
-        Single<PianoModAdaptiveLearning>(PianoModTraining.ScoreFactor);
+        Single<PianoModRewind>(PianoModTraining.ScoreFactor);
         Single<PianoModPedalChallenge>(mod => mod.Factor);
     }
 }

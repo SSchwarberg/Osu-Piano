@@ -5,7 +5,7 @@ import math
 
 
 CONVERSION_MULTIPLIER = 0.75
-TRAINING_MODS = frozenset(("SM", "APL", "APR", "AL"))
+TRAINING_MODS = frozenset(("SM", "APL", "APR", "RW"))
 TRAINING_FACTOR = 0.25
 TRAINING_PLAY = "coalesce(json_extract(s.summary,'$.training'),0)"
 

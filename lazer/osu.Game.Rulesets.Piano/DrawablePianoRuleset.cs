@@ -122,11 +122,11 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
     protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
     {
         var dependencies = base.CreateChildDependencies(parent);
-        if (!Mods.Any(mod => mod is PianoModStopMotion or PianoModAdaptiveLearning) || parent.Get<GameplayClockContainer>() is not { } source)
+        if (!Mods.Any(mod => mod is PianoModStopMotion or PianoModRewind) || parent.Get<GameplayClockContainer>() is not { } source)
             return dependencies;
 
         // The parent sample store does not include ruleset resources.
-        if (Mods.Any(mod => mod is PianoModAdaptiveLearning))
+        if (Mods.Any(mod => mod is PianoModRewind))
             rewindSound = dependencies.Get<ISampleStore>().Get("Piano/rewind.ogg");
 
         var practiceDependencies = new DependencyContainer(dependencies);
@@ -282,9 +282,9 @@ internal partial class DrawablePianoRuleset(PianoRuleset ruleset, IBeatmap beatm
         if (Mods.Any(m => m is PianoModHandGuide))
         {
             guide = new PianoHandGuide(map, Mods.OfType<PianoModHandGuide>());
-            if (Mods.OfType<PianoModAdaptiveLearning>().FirstOrDefault() is { } learning)
+            if (Mods.OfType<PianoModRewind>().FirstOrDefault() is { } rewind)
             {
-                adaptive = new PianoAdaptivePlayback(map, learning);
+                adaptive = new PianoAdaptivePlayback(map, rewind);
                 bindings.Adaptive = adaptive;
                 NewResult += result =>
                 {

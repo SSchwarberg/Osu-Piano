@@ -289,7 +289,7 @@ class ScoreServiceTest(unittest.TestCase):
     def test_training_is_visible_with_reduced_score_and_zero_pp(self):
         score = self.approve(self.native(25))
         route = f"maps/{score['map']}/scores"
-        for acronym in ("SM", "APL", "APR", "AL"):
+        for acronym in ("SM", "APL", "APR", "RW"):
             mods = json.dumps([dict(acronym="HD"), dict(acronym=acronym)])
             play = dict(score, id=str(uuid.uuid4()), total=800000, modsJson=mods, player=acronym)
             self.assertEqual(self.api("scores", play)["pp"], 0)
@@ -307,7 +307,7 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertGreater(normal_pp, 0)
         route = f"maps/{score['map']}"
         self.assertTrue(self.api(route + "/submission-policy?details=1&training=1")["trainingScores"])
-        mods = json.dumps([dict(acronym="HPP"), dict(acronym="HMG"), dict(acronym="AL"), dict(acronym="APL")])
+        mods = json.dumps([dict(acronym="HPP"), dict(acronym="HMG"), dict(acronym="RW"), dict(acronym="APL")])
         play = dict(score, id=str(uuid.uuid4()), modsJson=mods, keyCount=88, elapsedMs=0,
                     replayKey=uuid.uuid4().hex, unmodifiedTotal=800000, total=50000)
         replay = {k: play.pop(k) for k in ("frames", "pitches")}
@@ -383,7 +383,7 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertNotIn("<figcaption", features)
         self.assertIn('href="#hand-preview"', page)
         for value in ("Hand Position Preview", "/v1/turkish-march.mp4", "/v1/turkish-march.webp",
-                      "Adaptive Learning", "Auto-Play Left", "Pedal Guide", "Pedal Challenge"):
+                      "Rewind", "Auto-Play Left", "Pedal Guide", "Pedal Challenge"):
             self.assertIn(value, features)
         guide = page.split('id="guide"', 1)[1].split("</section>", 1)[0]
         for value in ("Keyboard profiles", "Activate Profile", "Assign MIDI Key-Range", "MIDI CC64", "Pedal Challenge"):

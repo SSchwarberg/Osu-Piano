@@ -3,6 +3,7 @@ using NUnit.Framework;
 using osu.Framework.Timing;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Rulesets.Piano.Skinning;
 using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Piano;
@@ -84,7 +85,7 @@ public class PianoHandGuideTest
             new HoldNote { StartTime = 1915, Duration = 638, Column = 8 },
             key(3191, 17), key(3830, 14), key(4468, 17), key(5745, 16), key(6064, 14),
             key(6383, 13), key(7021, 10), key(7340, 9));
-        foreach (PianoModHandGuide mod in new PianoModHandGuide[] { new PianoModHandPositionPreview(), new PianoModAdaptiveLearning() })
+        foreach (PianoModHandGuide mod in new PianoModHandGuide[] { new PianoModHandPositionPreview(), new PianoModRewind() })
         {
             var guide = new PianoHandGuide(map, [mod]) { Enabled = true };
             guide.UpdateMarks(1915);
@@ -191,7 +192,7 @@ public class PianoHandGuideTest
     [Test]
     public void AdaptiveTargetGetsItsNumberBeforeATightChange()
     {
-        var guide = new PianoHandGuide(song(key(100, 12), key(400, 24)), [new PianoModAdaptiveLearning()]) { Enabled = true };
+        var guide = new PianoHandGuide(song(key(100, 12), key(400, 24)), [new PianoModRewind()]) { Enabled = true };
         guide.UpdateMarks(200);
         assertRow(guide, false, 17, 19, 21, 23, 24);
         Assert.That(guide.Marks[24].Light, Is.Positive);
@@ -254,7 +255,7 @@ public class PianoHandGuideTest
     public void HoldStaysLitWhileOtherHandPreparesItsNextPosition()
     {
         var map = song(new HoldNote { StartTime = 500, Column = 0, Duration = 2500 }, key(500, 12), key(1500, 24));
-        var guide = new PianoHandGuide(map, [new PianoModAdaptiveLearning()]) { Enabled = true };
+        var guide = new PianoHandGuide(map, [new PianoModRewind()]) { Enabled = true };
         guide.UpdateMarks(900);
         Assert.That(guide.Marks[0].Light, Is.EqualTo(1));
         Assert.That(guide.Marks[24].Light, Is.EqualTo(0.5f));
@@ -314,7 +315,7 @@ public class PianoHandGuideTest
         guide.UpdateMarks(1000);
         Assert.That(guide.Movements[1], Is.Null);
         guide.UpdateMarks(1100);
-        Assert.That(guide.Movements[1], Is.EqualTo(new PianoHandGuide.Movement(23, 1, 1100, 4100)));
+        Assert.That(guide.Movements[1], Is.EqualTo(new PianoHandGuide.Movement(23, 3, 1100, 4100)));
         guide.UpdateMarks(2000);
         Assert.That(guide.Marks[12].Slot, Is.Zero);
         Assert.That(guide.Marks[23].Slot, Is.Positive);
@@ -332,8 +333,53 @@ public class PianoHandGuideTest
         var guide = new PianoHandGuide(song(key(100, 0), key(100, 24), key(2500, 11), key(2500, 12)),
             [new PianoModHandPositionPreview()]) { Enabled = true };
         guide.UpdateMarks(500);
-        Assert.That(guide.Movements[0], Is.EqualTo(new PianoHandGuide.Movement(11, 1, 100, 2500)));
-        Assert.That(guide.Movements[1], Is.EqualTo(new PianoHandGuide.Movement(12, -1, 100, 2500)));
+        Assert.That(guide.Movements[0], Is.EqualTo(new PianoHandGuide.Movement(11, 2, 100, 2500)));
+        Assert.That(guide.Movements[1], Is.EqualTo(new PianoHandGuide.Movement(12, -3, 100, 2500)));
+    }
+
+    [Test]
+    public void ShiftDistanceUsesWhiteKeysInPitchOrderAndColumnsOnFlatLayouts()
+    {
+        var reversed = new PianoBeatmap(PianoProfile.Default with { Keys = PianoProfile.Default.Keys.Reverse().ToArray() });
+        reversed.HitObjects.Add(key(100, 12)); // C4
+        reversed.HitObjects.Add(key(2500, 0)); // C5
+        var guide = new PianoHandGuide(reversed, [new PianoModHandPositionPreview()]) { Enabled = true };
+        guide.UpdateMarks(500);
+        Assert.That(guide.Movements[1], Is.EqualTo(new PianoHandGuide.Movement(0, 3, 100, 2500)));
+
+        var flat = new PianoBeatmap(PianoProfile.ComputerKeyboard);
+        flat.HitObjects.Add(key(100, 12));
+        flat.HitObjects.Add(key(2500, 24));
+        guide = new PianoHandGuide(flat, [new PianoModHandPositionPreview()]) { Enabled = true };
+        guide.UpdateMarks(500);
+        Assert.That(guide.Movements[1]?.Shift, Is.EqualTo(8));
+    }
+
+    [Test]
+    public void CompactShiftShowsDistanceInBothDirectionsWithoutAStyleSetting()
+    {
+        var preview = new PianoModHandPositionPreview();
+        Assert.That(preview.GetSettingsSourceProperties().Count(), Is.EqualTo(2));
+        using var cue = new PianoHandOverlay.ShiftCue(false);
+        var distance = cue.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single();
+        cue.Set(new PianoHandGuide.Movement(21, 2, 0, 1000), 500);
+        Assert.That(distance.Text.ToString(), Is.EqualTo("2"));
+        Assert.That(distance.X, Is.Positive);
+        float width = cue.Width;
+        cue.Set(new PianoHandGuide.Movement(12, -3, 1000, 2000), 1500);
+        Assert.That(distance.Text.ToString(), Is.EqualTo("3"));
+        Assert.That(distance.X, Is.Negative);
+        Assert.That(cue.Width, Is.EqualTo(width));
+        cue.Set(new PianoHandGuide.Movement(24, 12, 2000, 3000), 2500);
+        Assert.That(distance.Text.ToString(), Is.EqualTo("12"));
+        Assert.That(cue.Width, Is.GreaterThan(width));
+    }
+
+    [Test]
+    public void RewindUsesTheRewindIdentifier()
+    {
+        var mod = new PianoRuleset().GetModsFor(PianoModTraining.Category).Single(m => m.Acronym == "RW");
+        Assert.That(mod.Name, Is.EqualTo("Rewind"));
     }
 
     [Test]
@@ -344,12 +390,16 @@ public class PianoHandGuideTest
         foreach (float right in new[] { 1138f, 1236f, 1342f })
         {
             float key = (right - left) / 15;
-            float l = PianoHandOverlay.ShiftX((left, right), left + key, left + 2 * key, 68, 1);
-            float r = PianoHandOverlay.ShiftX((left, right), right - 2 * key, right - key, 68, -1);
-            Assert.That(l, Is.InRange(left + 46, right - 46));
-            Assert.That(r, Is.InRange(left + 46, right - 46));
-            Assert.That(l + 34 <= left + key || l - 34 >= left + 2 * key, Is.True);
-            Assert.That(r - 34 >= right - key || r + 34 <= right - 2 * key, Is.True);
+            foreach (float width in new[] { 94f, 106f })
+            {
+                float l = PianoHandOverlay.ShiftX((left, right), left + key, left + 2 * key, width, 1);
+                float r = PianoHandOverlay.ShiftX((left, right), right - 2 * key, right - key, width, -1);
+                float margin = width / 2 + 12;
+                Assert.That(l, Is.InRange(left + margin, right - margin));
+                Assert.That(r, Is.InRange(left + margin, right - margin));
+                Assert.That(l - width / 2, Is.GreaterThanOrEqualTo(left + 2 * key));
+                Assert.That(r + width / 2, Is.LessThanOrEqualTo(right - 2 * key));
+            }
         }
         Assert.That(PianoHandOverlay.ShiftX((228, 1138), 500, 560, 68, 1), Is.EqualTo(458));
         Assert.That(PianoHandOverlay.ShiftX((228, 1138), 500, 560, 68, -1), Is.EqualTo(602));
@@ -371,6 +421,56 @@ public class PianoHandGuideTest
         Assert.That(marker.Position, Is.EqualTo(new osuTK.Vector2(60, 25)));
         marker.Place(0, false, new(0, 0), 0, true);
         Assert.That(marker.Position, Is.EqualTo(osuTK.Vector2.Zero));
+    }
+
+    [Test]
+    public void KorobeinikiSlidesBeforeBackToBackHoldsAndArrivesEvenWhenStopped()
+    {
+        // 25K, E4 -> A4 -> G#4. The last two attacks use the same finger.
+        var guide = new PianoHandGuide(song(key(53878, 12),
+            new HoldNote { StartTime = 54490, Column = 16, Duration = 612 },
+            new HoldNote { StartTime = 55102, Column = 21, Duration = 1225 },
+            new HoldNote { StartTime = 56327, Column = 20, Duration = 1836 },
+            key(58776, 16)), [new PianoModHandPositionPreview()]) { Enabled = true };
+        using var marker = new PianoHandOverlay.Marker(false, 4);
+        float draw(double time)
+        {
+            guide.UpdateMarks(time);
+            int lane = Enumerable.Range(12, 13).Single(l => guide.Marks[l].Slot == 4);
+            marker.Place(lane, lane == 20, new(lane, 0), time, false, guide.Marks[lane].Arrival);
+            return marker.X;
+        }
+
+        Assert.That(guide.NoteSlot(21, 55102), Is.EqualTo(4));
+        Assert.That(guide.NoteSlot(20, 56327), Is.EqualTo(4));
+        Assert.That(draw(54970), Is.EqualTo(17));
+        Assert.That(guide.Movements[1]?.Shift, Is.EqualTo(2));
+        Assert.That(draw(55030), Is.GreaterThan(17).And.LessThan(21));
+        Assert.That(draw(55102), Is.EqualTo(21));
+        Assert.That(draw(55102), Is.EqualTo(21));
+        Assert.That(guide.Marks[21].Light, Is.EqualTo(1));
+        Assert.That(draw(56195), Is.EqualTo(21));
+        Assert.That(guide.Movements[1], Is.Null);
+        Assert.That(draw(56260), Is.GreaterThan(20).And.LessThan(21));
+        Assert.That(draw(56327), Is.EqualTo(20));
+        Assert.That(guide.Marks[20].Light, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FastShiftDoesNotSkipAStoppedAttackOrNeedAnotherFrameToArrive()
+    {
+        var guide = new PianoHandGuide(song(key(100, 12), key(180, 24), key(260, 12)),
+            [new PianoModHandPositionPreview()]) { Enabled = true };
+        using var marker = new PianoHandOverlay.Marker(false, 1);
+        foreach (int time in new[] { 100, 100, 180, 180, 260 })
+        {
+            guide.UpdateMarks(time);
+            int lane = time == 180 ? 17 : 12;
+            var mark = guide.Marks[lane];
+            Assert.That(mark.Slot, Is.EqualTo(1));
+            marker.Place(lane, false, new(lane, 0), time, false, mark.Arrival);
+            Assert.That(marker.X, Is.EqualTo(lane));
+        }
     }
 
     [Test]
@@ -483,7 +583,7 @@ public class PianoHandGuideTest
     {
         var miss = key(6000, 14);
         var earlier = key(3000, 16);
-        var playback = new PianoAdaptivePlayback(song(key(100, 12), earlier, miss), new PianoModAdaptiveLearning());
+        var playback = new PianoAdaptivePlayback(song(key(100, 12), earlier, miss), new PianoModRewind());
         playback.Judge(miss, HitResult.Great);
         Assert.That(playback.Pending, Is.False);
         playback.Judge(miss, HitResult.Miss);
@@ -499,7 +599,7 @@ public class PianoHandGuideTest
     public void CheckpointLeavesAFullSecondBeforeAnOlderNote()
     {
         var miss = key(6000, 14);
-        var playback = new PianoAdaptivePlayback(song(key(200, 12), key(2100, 16), key(2850, 17), key(3650, 18), miss), new PianoModAdaptiveLearning());
+        var playback = new PianoAdaptivePlayback(song(key(200, 12), key(2100, 16), key(2850, 17), key(3650, 18), miss), new PianoModRewind());
         playback.Judge(miss, HitResult.Miss);
         double target = finishRetry(playback, 6200);
         Assert.That(target, Is.InRange(420, 1100));
@@ -510,7 +610,7 @@ public class PianoHandGuideTest
     public void DensePassageWaitsForEntireFirstChordWithoutRestartingTheSong()
     {
         var map = song(Enumerable.Range(0, 100).SelectMany(i => new[] { key(250 * i, 0), key(250 * i, 2) }).ToArray());
-        var playback = new PianoAdaptivePlayback(map, new PianoModAdaptiveLearning());
+        var playback = new PianoAdaptivePlayback(map, new PianoModRewind());
         playback.Judge((Note)map.HitObjects[160], HitResult.Miss);
         double target = finishRetry(playback, 20200);
         Assert.That(target, Is.InRange(15875, 16125));
@@ -534,7 +634,7 @@ public class PianoHandGuideTest
     public void CheckpointKeepsEarlyAndLateInputsWithTheirNotes()
     {
         var map = song(Enumerable.Range(0, 100).Select(i => key(200 * i, i % 5)).ToArray());
-        var playback = new PianoAdaptivePlayback(map, new PianoModAdaptiveLearning());
+        var playback = new PianoAdaptivePlayback(map, new PianoModRewind());
         // The two closest midpoints, 11900 and 12100, would split a judgement.
         playback.Judge((Note)map.HitObjects[59], HitResult.Meh, 11910);
         playback.Judge((Note)map.HitObjects[61], HitResult.Meh, 12090);
@@ -549,7 +649,7 @@ public class PianoHandGuideTest
         var map = song(key(100, 0), hold);
         hold.ApplyDefaults(map.ControlPointInfo, map.Difficulty);
         new PianoModAutoplayLeft().ApplyToBeatmap(map);
-        var playback = new PianoAdaptivePlayback(map, new PianoModAdaptiveLearning());
+        var playback = new PianoAdaptivePlayback(map, new PianoModRewind());
         playback.Judge((Note)map.HitObjects[0], HitResult.Miss);
         Assert.That(playback.Pending, Is.False);
         playback.Judge(hold.Tail, HitResult.Miss);

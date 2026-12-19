@@ -189,7 +189,7 @@ public class PianoSideAutoplayTest
         map.HitObjects.Add(new Note { StartTime = 100, Column = 12 });
         foreach (var note in map.HitObjects) note.ApplyDefaults(map.ControlPointInfo, map.Difficulty);
         var mods = piano.GetModsFor(PianoModTraining.Category).ToArray();
-        Assert.That(mods.Select(m => m.Acronym), Is.EquivalentTo(new[] { "APL", "APR", "SM", "HPP", "AL" }));
+        Assert.That(mods.Select(m => m.Acronym), Is.EquivalentTo(new[] { "APL", "APR", "SM", "HPP", "RW" }));
         Assert.That(ModUtils.CheckCompatibleSet([new PianoModAutoplayLeft(), new PianoModAutoplayRight()]), Is.False);
         foreach (var mod in mods)
         {
@@ -201,7 +201,7 @@ public class PianoSideAutoplayTest
             if (mod is PianoModSideAutoplay) check([mod, new PianoModStopMotion()], 0.0625);
         }
         Assert.That(piano.CreateModFromAcronym("HMG")?.UserPlayable, Is.False);
-        check([new PianoModHandPositionPreview(), new PianoModAdaptiveLearning()], 0.25);
+        check([new PianoModHandPositionPreview(), new PianoModRewind()], 0.25);
         check([], 1);
         check([new ManiaModNoRelease()], 0.9);
 

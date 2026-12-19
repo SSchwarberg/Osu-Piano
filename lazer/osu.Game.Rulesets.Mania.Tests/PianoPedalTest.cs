@@ -90,7 +90,7 @@ public class PianoPedalTest
     {
         var map = chord();
         using var score = new PianoScoreProcessor(new PianoRuleset());
-        score.Mods.Value = [new PianoModPedalChallenge(), new PianoModAdaptiveLearning()];
+        score.Mods.Value = [new PianoModPedalChallenge(), new PianoModRewind()];
         score.ApplyBeatmap(map);
         foreach (var note in map.HitObjects)
             score.ApplyResult(new JudgementResult(note, note.Judgement) { Type = HitResult.Perfect });

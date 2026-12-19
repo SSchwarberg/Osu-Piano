@@ -41,16 +41,16 @@ internal sealed class PianoLegacyHandMovement : Mod
     public BindableInt LookAhead { get; } = new(3) { MinValue = 1, MaxValue = 5 };
 }
 
-public sealed class PianoModAdaptiveLearning : PianoModHandGuide, IApplicableFailOverride
+public sealed class PianoModRewind : PianoModHandGuide, IApplicableFailOverride
 {
     internal bool Retrying { get; set; }
     public bool PerformFail() => !Retrying;
     public bool RestartOnFail => false;
 
-    public override string Name => "Adaptive Learning";
-    public override string Acronym => "AL";
-    public override LocalisableString Description => "Rewind after a miss and replay the passage with its earlier score restored.";
-    public override IconUsage? Icon => FontAwesome.Solid.GraduationCap;
+    public override string Name => "Rewind";
+    public override string Acronym => "RW";
+    public override LocalisableString Description => "Replay a missed passage from a checkpoint with your score restored.";
+    public override IconUsage? Icon => FontAwesome.Solid.Backward;
 
     [SettingSource("Rewind (seconds)", "Start near a break in the music before the missed note.")]
     public BindableInt RewindSeconds { get; } = new(4) { MinValue = 2, MaxValue = 10 };

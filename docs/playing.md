@@ -100,23 +100,23 @@ Use these two optional training mods separately or together. They follow your ch
 | Mod | How to use it |
 | --- | --- |
 | **Hand Position Preview (HPP)** | Match falling notes to the coloured fingers. When your hand needs to move, a bright double arrow beside the incoming note shows the direction. The markers slide to their new keys. You can hide the numbers and set the warning time from one to five seconds. The default is three seconds. |
-| **Adaptive Learning (AL)** | After a miss, listen for the rewind sound and use the two-second countdown to get ready. You can adjust the rewind length and retry limit. The defaults are four seconds and two retries per passage. |
+| **Rewind (RW)** | After a miss, listen for the rewind sound and use the two-second countdown to get ready. You can adjust the rewind length and retry limit. The defaults are four seconds and two retries per passage. |
 
 Read both hands from left to right. Each row uses the same five colours in order — cyan, gold, violet, mint and pink. L1 is the left little finger and L5 is the left thumb. R1 is the right thumb and R5 is the right little finger. These are game positions. Standard piano fingering counts from the thumb on both hands.
 
-Match each falling note to the colour of the finger you will use when it reaches the keys. Two notes on the same key can have different colours across a hand change. The markers sit near the strike line and brighten over the last 1.2 seconds before each note. Chords light up together and holds stay lit until release. Custom skin artwork can affect the final tint.
+Match each falling note to the colour of the finger you will use when it reaches the keys. Two notes on the same key can have different colours across a hand change. The markers sit near the strike line and brighten over the last 1.2 seconds before each note. Chords light up together. When one hold leads straight into the next, the markers start moving just before the change so they arrive on time, even with Stop Motion. Custom skin artwork can affect the final tint.
 
 The guide keeps five positions visible for each hand with a manual part, including during rests, as long as that side has five keys. MIDI suggestions follow the upcoming notes and the same split as side Auto-Play. The guide favours C or F positions when they fit. Black keys use only the three inner fingers (L2–L4 and R2–R4). The guide moves your hand when a previous position would put an outside finger on a black key. MIDI reports the key you played and cannot verify which finger you used. On a computer keyboard, follow your assigned keys.
 
 In the left-hand E3 position, the five resting keys are E3, F3, G3, A3 and B3. When the passage uses all three nearby black keys at the 25-key split, L2 reaches F♯3, L3 reaches G♯3 and L4 reaches A♯3. L1 and L5 stay on E3 and B3. If a chord or a limited custom layout leaves no valid inner finger, the guide omits the unavailable suggestion.
 
-The cyan **L** arrow guides your left hand and the orange **R** arrow guides your right. Both are part of Hand Position Preview.
+The cyan **L** arrow guides your left hand and the orange **R** arrow guides your right. The number beside the arrow counts how many white keys to move L1 or R1. For example, moving R1 from C4 to E4 takes two steps to the right. On other layouts, count columns.
 
-Adaptive Learning looks for a break with at least one second before the next note. In a continuous run with less time to prepare, the song waits for you to play the first note or chord. A long hold can move the checkpoint earlier. If you miss an earlier note on the next attempt, you return to the same checkpoint.
+Rewind looks for a break with at least one second before the next note. In a continuous run with less time to prepare, the song waits for you to play the first note or chord. A long hold can move the checkpoint earlier. If you miss an earlier note on the next attempt, you return to the same checkpoint.
 
-Adaptive Learning restores your score, combo, accuracy and health to the rewind point. Only the replacement attempt counts for that section. When you reach the retry limit, the song continues.
+Rewind restores your score, combo, accuracy and health to the rewind point. Only the replacement attempt counts for that section. When you reach the retry limit, the song continues.
 
-Each active mod has its own icon at the bottom of the right sidebar. **Hand Position Preview keeps normal score and PP eligibility.** **Adaptive Learning, Stop Motion and each side Auto-Play mod** multiply your score by 0.25 each. These plays earn **0 PP** and can appear on the [global leaderboard](online.md). Both hands count in side Auto-Play. A song's built-in automatic accompaniment is separate and never affects score or accuracy.
+Each active mod has its own icon at the bottom of the right sidebar. **Hand Position Preview keeps normal score and PP eligibility.** **Rewind, Stop Motion and each side Auto-Play mod** multiply your score by 0.25 each. These plays earn **0 PP** and can appear on the [global leaderboard](online.md). Both hands count in side Auto-Play. A song's built-in automatic accompaniment is separate and never affects score or accuracy.
 
 Use **Selected Mods** to compare scores with the same aids.
 

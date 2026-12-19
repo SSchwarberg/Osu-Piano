@@ -125,7 +125,7 @@ internal partial class PianoHandOverlay : CompositeDrawable
                 _ => -16
             };
             var target = new Vector2((a.X + b.X) / 2, a.Y + (up ? -offset : offset));
-            markers[index].Place(lane, stagger, target, time, snap);
+            markers[index].Place(lane, stagger, target, time, snap, mark.Arrival);
             markers[index].Set(mark.Light, guide.ShowNumbers, keyWidth);
         }
         for (int i = 0; i < markers.Length; i++)
@@ -147,13 +147,15 @@ internal partial class PianoHandOverlay : CompositeDrawable
             var a = ToLocalSpace(bounds.TopLeft);
             var b = ToLocalSpace(bounds.BottomRight);
             float y = ToLocalSpace(column.ScreenSpacePositionAtTime(movement.Arrival)).Y;
+            // Put the badge alongside the body, clear of the previous note's tail.
+            y += (up ? 1 : -1) * (shift.Height / 2 + 8);
             float inset = Math.Abs(b.Y - a.Y) * 0.21f;
             y = Math.Clamp(y, Math.Min(a.Y, b.Y) + inset, Math.Max(a.Y, b.Y) - inset);
+            shift.Set(movement, time);
             float x = ShiftX(VisibleArea, Math.Min(a.X, b.X), Math.Max(a.X, b.X), shift.Width, movement.Direction);
-            if (i == 1 && shifts[0].Alpha > 0 && Math.Abs(x - shifts[0].X) < shift.Width + 6 && Math.Abs(y - shifts[0].Y) < shift.Height + 6)
+            if (i == 1 && shifts[0].Alpha > 0 && Math.Abs(x - shifts[0].X) < (shift.Width + shifts[0].Width) / 2 + 6 && Math.Abs(y - shifts[0].Y) < shift.Height + 6)
                 y = shifts[0].Y + (up ? -1 : 1) * (shift.Height + 8);
             shift.Position = new Vector2(x, y);
-            shift.Set(movement, time);
         }
     }
 
@@ -182,7 +184,6 @@ internal partial class PianoHandOverlay : CompositeDrawable
         private bool staggered;
         private double start;
         private Vector2 from;
-        private const double duration = 130;
 
         public Marker(bool left, int slot)
         {
@@ -207,15 +208,17 @@ internal partial class PianoHandOverlay : CompositeDrawable
             };
         }
 
-        public void Place(int next, bool stagger, Vector2 target, double time, bool snap)
+        public void Place(int next, bool stagger, Vector2 target, double time, bool snap, double arrival = double.PositiveInfinity)
         {
+            const double duration = PianoHandGuide.SlideDuration;
             if (snap || Alpha == 0)
                 start = double.NegativeInfinity;
             else if (lane != next || staggered != stagger)
             {
-                // A rapid second change starts exactly where the last frame left us.
+                // Catch up if the first frame of the slide is late. At the
+                // strike line the song clock can stop, even on this first frame.
                 from = Position;
-                start = time;
+                start = Math.Min(time, arrival - duration);
             }
             lane = next;
             staggered = stagger;
@@ -239,49 +242,64 @@ internal partial class PianoHandOverlay : CompositeDrawable
         }
     }
 
-    private sealed partial class ShiftCue : Container
+    internal sealed partial class ShiftCue : Container
     {
         private readonly SpriteIcon chevrons;
-        private int direction;
-        private readonly OsuSpriteText hand;
+        private readonly Container hand;
+        private readonly OsuSpriteText distance;
+        private int shift;
 
         public ShiftCue(bool left)
         {
             Name = left ? "Left hand shift" : "Right hand shift";
-            Size = new Vector2(68, 34);
+            Height = 38;
             Origin = Anchor.Centre;
             Alpha = 0;
             Masking = true;
             CornerRadius = 10;
             BorderThickness = 2;
-            BorderColour = Colour4.White;
             var accent = Colour4.FromHex(left ? "54E5FF" : "FFB562");
+            BorderColour = accent;
+            var ink = Colour4.FromHex("081422");
             EdgeEffect = new EdgeEffectParameters
             {
                 Type = EdgeEffectType.Glow, Colour = accent.Opacity(0.75f), Radius = 12, Hollow = true
             };
             Children = new Drawable[]
             {
-                new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("081422") },
-                hand = new OsuSpriteText
+                new Box { RelativeSizeAxes = Axes.Both, Colour = ink },
+                hand = new Container
                 {
-                    Anchor = Anchor.Centre, Origin = Anchor.Centre, Text = left ? "L" : "R",
-                    Font = OsuFont.GetFont(size: 23, weight: FontWeight.Bold), Colour = Colour4.White
+                    Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new Vector2(28), Masking = true, CornerRadius = 6,
+                    Children = new Drawable[]
+                    {
+                        new Box { RelativeSizeAxes = Axes.Both, Colour = accent },
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.Centre, Origin = Anchor.Centre, Text = left ? "L" : "R",
+                            Font = OsuFont.GetFont(size: 23, weight: FontWeight.Bold), Colour = ink
+                        }
+                    }
                 },
-                chevrons = new SpriteIcon { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new Vector2(25), Colour = accent }
+                distance = new OsuSpriteText { Anchor = Anchor.Centre, Origin = Anchor.Centre, Font = OsuFont.GetFont(size: 23, weight: FontWeight.Bold) },
+                chevrons = new SpriteIcon { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new Vector2(21), Colour = accent }
             };
         }
 
         public void Set(PianoHandGuide.Movement movement, double time)
         {
             int sign = movement.Direction;
-            if (sign != direction)
+            if (movement.Shift != shift)
             {
-                direction = sign;
-                hand.X = -sign * 16;
+                shift = movement.Shift;
+                int steps = Math.Abs(shift);
+                Width = steps >= 10 ? 106 : 94;
+                hand.X = sign * (19 - Width / 2);
+                distance.Text = steps.ToString();
+                distance.X = sign * 30;
                 chevrons.Icon = sign > 0 ? FontAwesome.Solid.AngleDoubleRight : FontAwesome.Solid.AngleDoubleLeft;
             }
-            chevrons.X = sign * (11 + 3 * (float)Math.Sin((time - movement.Start) * Math.PI / 240));
+            chevrons.X = sign * (50 - Width / 2 + 2 * (float)Math.Sin((time - movement.Start) * Math.PI / 240));
             Alpha = (float)Math.Clamp((movement.Arrival - time) / 100, 0, 1);
         }
     }
