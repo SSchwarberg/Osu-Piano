@@ -100,6 +100,12 @@ class ScoreServiceTest(unittest.TestCase):
             self.assertIsNone(self.admin(None)["backups"])
             report.write_text('{"runs": []}')
             self.assertEqual(self.admin(None)["backups"], {"runs": []})
+            history = {"runs": [{"result": "Failed", "reason": "Out of memory", "snapshot": None,
+                                 "peakMemoryBytes": 1288490188}]}
+            report.write_text(json.dumps(history))
+            self.api("/admin/data", binary=True)
+            self.assertEqual(self.status, 401)
+            self.assertEqual(self.admin(None)["backups"], history)
 
     def test_admin_loads_matching_dashboard_assets(self):
         headers = {"Authorization": "Basic YWRtaW46dGVzdA=="}

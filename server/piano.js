@@ -256,6 +256,12 @@ const categoryNames = new Map([
 ]);
 const categoryName = kind => categoryNames.get(kind) || kind;
 
+function backupFailure(run) {
+    if (run?.result === "Interrupted") return "No completion recorded";
+    if (run?.result !== "Failed") return "";
+    return run.reason || "Reason unavailable";
+}
+
 function showBackups(report) {
     const now = Date.now() / 1000;
     const history = report?.runs || [];
@@ -265,16 +271,31 @@ function showBackups(report) {
     if (report && now - report.checked > 180) warnings.push("Backup monitoring has stopped updating.");
     if (report && !report.lastUpload) warnings.push("No confirmed backup upload recorded.");
     if (report?.lastUpload && now - report.lastUpload >= 4 * 3600) warnings.push("No confirmed backup upload in four hours.");
-    if (latest && ["Failed", "Interrupted"].includes(latest.result)) warnings.push("The latest backup run " + latest.result.toLowerCase() + ".");
+    const failure = backupFailure(latest);
+    if (failure) warnings.push("The latest backup run " + latest.result.toLowerCase() +
+        (latest.snapshot ? " after upload. " : ". ") + failure + ".");
     const status = byId("backup-status");
     const last = report?.lastUpload ? "Last confirmed upload · " + stamp(report.lastUpload) : "";
     status.textContent = [...warnings, last].filter(Boolean).join(" ");
     status.classList.toggle("backup-warning", warnings.length > 0);
-    rows("backup-history", history.map(run => [
-        new Date(run.start * 1000).toISOString().slice(0,19).replace("T"," "),
-        run.duration == null ? "—" : fmt(run.duration, 1) + " s",
-        run.snapshot || "Unconfirmed", run.result
-    ]), report ? "No backup runs recorded yet." : "History unavailable.", 4);
+    const body = byId("backup-history");
+    const headers = body.closest("table").tHead.rows[0].cells;
+    rows("backup-history", history.map(run => {
+        const reason = backupFailure(run);
+        return [
+            new Date(run.start * 1000).toISOString().slice(0,19).replace("T"," "),
+            run.duration == null ? "—" : fmt(run.duration, 1) + " s",
+            Number.isFinite(run.peakMemoryBytes) && run.peakMemoryBytes >= 0
+                ? fmt(run.peakMemoryBytes / 1048576, 1) + " MiB" : "—",
+            run.snapshot || "Unconfirmed", run.result,
+            reason && run.snapshot ? "After upload · " + reason : reason || "—"
+        ];
+    }), report ? "No backup runs recorded yet." : "History unavailable.", headers.length);
+    history.forEach((run, index) => {
+        const cells = body.rows[index].cells;
+        for (const cell of cells) cell.dataset.label = headers[cell.cellIndex].textContent;
+        if (backupFailure(run)) cells[cells.length - 1].classList.add("backup-warning");
+    });
 }
 
 function admin() {

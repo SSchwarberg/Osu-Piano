@@ -19,7 +19,7 @@
 <p><a href="#uploads">Review score-only uploads</a></p>
 </div><div data-panel="backups" hidden>
 <p id="backup-status" role="status">Loading backup history…</p>
-<section><table><thead><tr><th>Started (UTC)</th><th>Duration</th><th>Snapshot</th><th>Result</th></tr></thead><tbody id="backup-history"></tbody></table></section>
+<section><table><thead><tr><th>Started (UTC)</th><th>Duration</th><th>Peak memory</th><th>Snapshot</th><th>Result</th><th>Failure reason</th></tr></thead><tbody id="backup-history"></tbody></table></section>
 </div><div data-panel="uploads" hidden><div class="bar"><label>Name<input id="uploads-name" type="search" maxlength="128" placeholder="Song, artist or difficulty"></label><label>Review status<select id="upload-scope"><option value="">In review</option><option value="excluded">Excluded from review</option><option value="blacklisted">Blacklisted</option></select></label><div id="uploads-pages" class="pager"></div></div>
 <section><table><thead><tr><th>Song / difficulty</th><th>Revision</th><th>Scores</th><th>Actions</th></tr></thead><tbody id="uploads-list"></tbody></table></section>
 </div><div data-panel="warnings" hidden>
