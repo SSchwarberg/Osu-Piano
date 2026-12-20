@@ -79,7 +79,7 @@ public sealed class PianoRuleset : Ruleset
     private partial class PianoSection(Ruleset ruleset) : RulesetSettingsSubsection(ruleset)
     {
         public override IEnumerable<osu.Framework.Localisation.LocalisableString> FilterTerms =>
-            ["Songs", "Sound", "Online & updates", "Check for updates", "Privacy", "Enable online features", "Share leaderboard replays", "Allow live spectating", "Piano strike volume", "Browse piano songs",
+            ["Songs", "Sound", "Online & updates", "Check for updates", "Discord", "Privacy", "Enable online features", "Share leaderboard replays", "Allow live spectating", "Piano strike volume", "Browse piano songs",
              "Song packs", "Import song folder", "bmson", "MusicXML", "Pro Keys", "Keyboard profiles", "Key bindings"];
 
         [BackgroundDependencyLoader]

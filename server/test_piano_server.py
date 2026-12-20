@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import piano_moderation as moderation
-from piano_server import Handler, initialise, set_native_rank
+from piano_server import DISCORD_INVITE, Handler, initialise, set_native_rank
 from piano_live import LiveSessions
 from piano_pp import key_factor
 
@@ -171,6 +171,17 @@ class ScoreServiceTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     piano_packages.validate_pack(path)
                 self.assertIsNone(piano_song_packs.describe(path, name, path.stat().st_size))
+
+    def test_discord_invite(self):
+        self.assertRegex(DISCORD_INVITE, r"^https://discord\.gg/[a-zA-Z0-9_-]+$")
+        for path in ("/discord", "/discord?next=https://example.com"):
+            self.assertEqual(self.api(path, binary=True), b"")
+            self.assertEqual(self.status, 302)
+            self.assertIn(b"Location: " + DISCORD_INVITE.encode(), self.response_headers)
+            self.assertIn(b"Cache-Control: no-store", self.response_headers)
+
+        page = self.api("/", binary=True)
+        self.assertNotIn(b"discord.gg/", page)
 
     def test_public_banner_and_flag_asset(self):
         page = self.api("/", binary=True).decode()
@@ -1160,6 +1171,12 @@ class ScoreServiceTest(unittest.TestCase):
         for route in ("/", "/releases", "/rankings", "/maps"):
             html = self.api(route, binary=True)
             footer = html.split(b'<footer class="contact-links"', 1)[1].split(b'</footer>', 1)[0]
+            self.assertNotIn(b'Discord', html.split(b'</header>', 1)[0])
+            self.assertEqual(html.count(b'href="/discord"'), 1)
+            self.assertIn(b'href="/discord"', footer)
+            self.assertIn(b'Join us on Discord', footer)
+            self.assertIn(b'href="https://osu.ppy.sh/"', footer)
+            self.assertNotIn(b'osu.ppy.sh/users/', footer)
             self.assertEqual(footer.count(b'href="/privacy"'), 1)
             self.assertNotIn(b'#manage-data', footer)
             guide = html.split(b'id="guide"', 1)[1].split(b'</section>', 1)[0]
@@ -1168,6 +1185,9 @@ class ScoreServiceTest(unittest.TestCase):
         self.assertEqual(self.status, 200)
         for text in (b'id="manage-data"', b"STRATO", b"private osu! message", b"Online &amp; updates"):
             self.assertIn(text, page)
+        choices = page.split(b'id="manage-data"', 1)[1].split(b'</div>', 1)[0]
+        self.assertLess(choices.index(b'href="/discord"'), choices.index(b'href="https://osu.ppy.sh/users/'))
+        self.assertIn(b"direct message to IamBaum", choices)
         self.assertNotIn(b"<script", page)
 
     def test_compact_summary_and_optional_replay(self):

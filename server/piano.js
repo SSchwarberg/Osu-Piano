@@ -777,7 +777,7 @@ function setupModeration() {
                 const actions = row.insertCell();
                 actions.append(button("Manage", () => selectPlayer(name, alias, color)));
                 if (userId) actions.append(button("Erase data…", () => {
-                    const id = prompt("Verify the request by private message from the owner's osu! account. " +
+                    const id = prompt("Confirm ownership of the osu! account before erasing data. A Discord name or public profile link alone is insufficient. " +
                         "Enter the verified numeric osu! ID to permanently erase " + name +
                         "’s profile, scores, replays, votes and moderation records. This cannot be undone.");
                     if (id === null) return;

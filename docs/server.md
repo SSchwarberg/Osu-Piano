@@ -37,6 +37,8 @@ The [rankings page](http://127.0.0.1:42780/rankings) lists 50 players per page. 
 
 ## Privacy and upgrades
 
+Forward `/discord` to the Python service through your reverse proxy (for example, `location = /discord { proxy_pass http://127.0.0.1:42780; }` in Nginx). The site, README and ruleset use this path. To rotate the invitation, update `DISCORD_INVITE` in `server/piano_server.py` and restart the service. Check the redirect with `curl -i https://osu-piano.org/discord` before publishing a client update.
+
 The updated server advertises training uploads with `trainingScores: true` and full scoring for Hand Position Preview (including legacy Hand Movement Guide scores) with `rankedGuides: true` when the client requests `?details=1&training=1`. Until then, the client retains eligible training summaries in the normal seven-day retry queue. Training summaries include the final score and the score before mods. The server caps the final score at 25% of the unmodified score per penalty mod (SM, RW, APL or APR) and sets base PP to zero for those plays. Update the server before distributing v1.0.7 so it accepts Rewind (RW) scores. Earlier clients use a different identifier for this mod.
 
 Deploy the server before distributing v1.0.4 clients. Keep the existing string response for older submission policy requests. With `?details=1`, the policy also indicates whether a chart is missing. New clients send a summary first. Only a summary offering a replay and reaching the top 50 can trigger a second upload. The server checks placement again on receipt.
@@ -121,7 +123,11 @@ Find an account and choose **Manage**. The score table shows the highest score p
 
 ### Player data requests
 
-Use the private contact in the privacy notice. Verify the sender through the original osu! account, independently of client-submitted IDs or public aliases. Ask them to disable sharing on all installations before erasure. In **Players & scores**, select **Erase data…**, enter the verified account ID and check the final confirmation. This action removes the player profile and account mapping, scores, replays, medals, rank history, votes, live sessions, alias, color, reports and upload block from the running service. Shared charts remain available. Review chart metadata separately if the request concerns an author credit.
+Check Discord direct messages and message requests first. Also monitor private osu! messages for players who cannot use Discord. Keep requests private.
+
+Before sharing, correcting or deleting data, verify ownership through the original osu! account. For example, for a Discord request, ask the player to confirm the action in a private message from that osu! account and check the sender’s numeric ID against the record. A Discord name, profile link, client-submitted ID or public alias alone does not establish ownership. Never ask for passwords or login codes.
+
+Ask the player to disable sharing on all installations before erasure. In **Players & scores**, select **Erase data…**, enter the verified account ID and check the final confirmation. This action removes the player profile and account mapping, scores, replays, medals, rank history, votes, live sessions, alias, color, reports and upload block from the running service. Shared charts remain available. Review chart metadata separately if the request concerns an author credit.
 
 Confirm completion privately. Restrict backup access, rotate snapshots and reapply completed erasures before reopening a restored database. Keep only the minimal restricted restoration record needed until the last affected backup expires. Ordinary score purges leave the player profile intact.
 

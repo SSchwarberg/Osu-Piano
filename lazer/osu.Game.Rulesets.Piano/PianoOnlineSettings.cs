@@ -39,6 +39,7 @@ internal partial class PianoOnlineSettings : FillFlowContainer
     private readonly RoundedButton cancel = actionButton("Cancel");
     private readonly RoundedButton privacy = actionButton("Privacy policy");
     private readonly RoundedButton manage = actionButton("Manage my data");
+    private readonly RoundedButton discord = actionButton("Join the osu!piano Discord");
     private bool syncing;
     private int confirming;
 
@@ -127,6 +128,7 @@ internal partial class PianoOnlineSettings : FillFlowContainer
         });
         privacy.Action = () => game.OpenUrlExternally(privacyUrl);
         manage.Action = () => game.OpenUrlExternally(privacyUrl + "#manage-data");
+        discord.Action = () => game.OpenUrlExternally("https://osu-piano.org/discord");
         check.Action = () => _ = checkForUpdates();
         release.Action = () => game.OpenUrlExternally(releaseUrl);
         versionStatus.Text = $"Installed version: {PianoUpdater.Installed}";
@@ -147,7 +149,7 @@ internal partial class PianoOnlineSettings : FillFlowContainer
                     ]
                 }
             },
-            versionStatus
+            versionStatus, discord
         ];
         api.LocalUser.BindValueChanged(_ => Schedule(refresh));
         api.State.BindValueChanged(_ => Schedule(refresh));

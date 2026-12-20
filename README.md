@@ -8,6 +8,7 @@
   <a href="docs/playing.md"><img alt="1 to 88 keys" src="https://img.shields.io/badge/keys-1%E2%80%9388-38bdf8"></a>
   <a href="CONTRIBUTING.md"><img alt=".NET SDK 10" src="https://img.shields.io/badge/.NET-10-a78bfa"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-34d399"></a>
+  <a href="https://osu-piano.org/discord"><img alt="Join the osu!piano Discord" src="https://img.shields.io/badge/Discord-Join%20us-5865F2?logo=discord&amp;logoColor=white"></a>
 </p>
 
 [![A 25-key piano with blue and orange notes falling toward the matching keys](server/playfield.webp)](https://osu-piano.org/#overview)

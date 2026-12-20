@@ -40,6 +40,7 @@ else:
 
 LIMIT = 16 * 1024 * 1024
 PUBLIC_PAGES = {"/", "/rankings", "/maps", "/releases"}
+DISCORD_INVITE = "https://discord.gg/hNGXpz7BwQ"
 MAP = r"[0-9a-fA-F]{64}"
 SCORE_MODS = TRAINING_MODS | {"HPP", "HMG", "PC", "NF", "HT", "DT", "EZ", "HR", "PF", "FI", "HD", "NR", "SD"}
 
@@ -1117,6 +1118,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == "/discord":
+            self.send_response(302)
+            self.send_header("Location", DISCORD_INVITE)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if match := re.fullmatch(f"/v1/maps/({MAP})/vote", url.path):
             user = self.headers.get("X-Piano-User-Id", "")
             if not re.fullmatch(r"[1-9][0-9]{0,9}",user) or not 1 < int(user) < 2**31:
